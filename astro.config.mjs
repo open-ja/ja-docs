@@ -121,6 +121,10 @@ export default defineConfig({
 							translations: { 'zh-CN': '实战', en: 'Cookbook' },
 						},
 						{
+							slug: 'guide/demo',
+							translations: { 'zh-CN': '参考应用', en: 'Demo' },
+						},
+						{
 							slug: 'guide/ai-skill',
 							translations: { 'zh-CN': 'AI Skill', en: 'AI Skill' },
 						},
@@ -148,6 +152,12 @@ export default defineConfig({
 							label: '端到端实战 Cookbook',
 							translations: { en: 'End-to-End Cookbook' },
 							badge: { text: 'New', variant: 'tip' },
+						},
+						{
+							slug: 'guide/demo',
+							label: '参考应用（ja-agent-demo）',
+							translations: { en: 'Reference App (ja-agent-demo)' },
+							badge: { text: 'Demo', variant: 'tip' },
 						},
 						{ slug: 'guide/ai-skill', label: 'AI 编程 Skill', translations: { en: 'AI Coding Skill' } },
 					],

@@ -1,0 +1,170 @@
+---
+title: 参考应用（ja-agent-demo）
+description: 基于 Ja 0.3.5、Spring Boot 3.5、React 19 与 livekit-agents-java 0.1.3 的全栈参考应用，完整演示持久化 Agent、HITL 审批、多模态、子任务与独立 LiveKit 实时语音对话模式。
+---
+
+{/* @author kongweiguang */}
+
+import { Card, CardGrid, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
+
+**[ja-agent-demo](https://github.com/open-ja/ja-agent-demo)** 是 OpenJa 社区维护的官方全栈参考应用（Apache-2.0），基于 **Java 21 + Spring Boot 3.5 + React 19 + Vite**，直接集成真实的 **Ja 0.3.5** 运行时与 **`livekit-agents-java 0.1.3`** 实时语音管线，用于帮助开发者在几分钟内直观体验并对照落地 Ja 的生产级最佳实践。
+
+:::tip[仓库与在线源码]
+GitHub 仓库：[https://github.com/open-ja/ja-agent-demo](https://github.com/open-ja/ja-agent-demo)
+无需任何大模型 API Key 即可通过内置 `demo-sim` 模式离线体验完整流式思考、工具调用、审批挂起与恢复流程。
+:::
+
+## 全景架构
+
+```mermaid
+flowchart TB
+    subgraph FE["前端 Studio (React 19 + Vite + TypeScript)"]
+        ChatUI["文本对话工作区 (树形会话 · 双游标 SSE · 审批面板 · 运行检视器)"]
+        VoiceUI["实时语音模式 (livekit-client · 光晕/声波舞台 · 实时字幕 · 工具胶囊)"]
+    end
+
+    subgraph BE["后端服务 (Spring Boot 3.5 · Java 21 · :8088)"]
+        RestSSE["/api/v1/* (POST /runs · GET /events · 审批 · 子任务 · 配置热切换)"]
+        VoiceAPI["/api/v1/voice/* (令牌签发 · 房间网关 · JaVoiceLlmBridge · 朗读清洗)"]
+        Runtime["Ja 0.3.5 AgentRuntime (RunEngine · 守卫 · 3 层压缩 · CostEstimator)"]
+        LKAgent["livekit-agents-java 0.1.3 (Silero VAD · Smart Turn v3 · RoomIO)"]
+    end
+
+    subgraph Infra["存储与实时媒体"]
+        DB["12 表 JDBC (H2 / PostgreSQL) + LocalStorageBundle (零 DB BLOB)"]
+        LLM["多协议大模型 (OpenAI · Anthropic · Gemini · DeepSeek · Magpie · demo-sim)"]
+        LK["LiveKit Server (WebRTC) + OpenAI-compatible STT / TTS"]
+    end
+
+    ChatUI <--> RestSSE
+    RestSSE <--> Runtime
+    VoiceUI <--> VoiceAPI
+    VoiceUI <--> LK
+    VoiceAPI <--> LKAgent
+    LKAgent <--> Runtime
+    LKAgent <--> LK
+    Runtime <--> DB
+    Runtime <--> LLM
+```
+
+## 核心演示能力
+
+<CardGrid>
+  <Card title="拆分启动与双游标 SSE 流" icon="rocket">
+    严格分离 <code>POST /api/v1/sessions/&#123;sid&#125;/runs</code>（幂等返回 <code>202</code>）与 <code>GET .../events</code>，通过 <code>Last-Event-ID</code> 与 <code>deliveryMode: REPLAY | LIVE</code> 支持浏览器刷新或断线后无损续传。
+  </Card>
+  <Card title="12 表零 BLOB 持久化与树形会话" icon="list-format">
+    默认启用 <code>ja-store-jdbc</code>（H2 文件库，生产一键切 PostgreSQL）与 <code>ja-store-local</code>；可视化展示对话分支树、三层渐进式压缩（<code>/compact</code>）与工具大输出按需读取。
+  </Card>
+  <Card title="HITL 审批、挂起与可控恢复" icon="approve-check-circle">
+    完整演练工具审批、<code>ask_user</code> 结构化表单、<code>EXTERNAL_CALL</code> 客户端工具、<code>PAUSE / RESUME / STEER / FOLLOW_UP / CANCEL</code> 持久命令及 <code>OUTCOME_UNKNOWN</code> 人工核对。
+  </Card>
+  <Card title="多模态、结构化输出与子任务" icon="puzzle">
+    支持图片 / PDF 附件上传与预算控制、<code>OutputContract</code> 强类型 JSON 输出、Sub-run 子任务派发追踪、Prompt Injection / PII 守卫以及 <code>maxCost</code> 成本预算监控。
+  </Card>
+  <Card title="独立 LiveKit 实时语音模式" icon="comment-alt">
+    基于 <code>livekit-agents-java 0.1.3</code> + <code>livekit-rtc 0.1.3</code>，集成 Silero VAD 与 Smart Turn v3；支持全双工语音、随时打断（Barge-in）、实时字幕、工具执行胶囊与光晕 / 声波可视化舞台，且与文本会话完全隔离。
+  </Card>
+  <Card title="多协议热切换与零凭据 Demo" icon="setting">
+    通过界面 <code>PUT /api/v1/config</code> 在运行期热切换 OpenAI Completions / Responses、Anthropic、Google Gemini、DeepSeek、本机 Magpie 或离线 <code>demo-sim</code>，API Key 仅驻留进程内存且绝不回显。
+  </Card>
+</CardGrid>
+
+## 快速启动
+
+先决条件：**JDK 21**、**Maven 3.9+**、**Node.js 22+** 与 **pnpm**。
+
+```bash
+git clone https://github.com/open-ja/ja-agent-demo.git
+cd ja-agent-demo
+```
+
+<Tabs>
+  <TabItem label="无密钥离线体验（推荐）">
+```bash
+# 终端 1：启动后端（内置 demo-sim 模拟流式思考、工具调用与挂起审批）
+JA_DEMO_MODE=demo mvn -f backend/pom.xml spring-boot:run
+
+# 终端 2：启动前端
+cd frontend
+pnpm install --frozen-lockfile
+pnpm dev -- --host 127.0.0.1
+```
+  </TabItem>
+  <TabItem label="接入真实大模型">
+```bash
+# 终端 1：注入任意支持协议的 API Key（OpenAI / Anthropic / Gemini / DeepSeek）
+export JA_LLM_PROVIDER=openai
+export JA_LLM_API=openai-completions
+export JA_LLM_MODEL=gpt-4o-mini
+export JA_LLM_API_KEY=<your-api-key>
+mvn -f backend/pom.xml spring-boot:run
+
+# 终端 2：启动前端
+cd frontend && pnpm install --frozen-lockfile && pnpm dev -- --host 127.0.0.1
+```
+  </TabItem>
+  <TabItem label="启用 LiveKit 实时语音模式">
+```bash
+# 1. 启动本地 LiveKit 开发服务（默认 ws://localhost:7880，devkey / secret）
+livekit-server --dev --bind 0.0.0.0
+
+# 2. 启动 OpenAI 兼容的本地或云端 STT / TTS 服务（默认 http://127.0.0.1:8001/v1）
+#    可通过 JA_VOICE_SPEECH_BASE_URL / JA_VOICE_SPEECH_API_KEY / JA_VOICE_STT_MODEL / JA_VOICE_TTS_MODEL 覆盖
+
+# 3. 启动前后端后，在界面点击「数字人模式」即可进入实时语音对话
+```
+  </TabItem>
+</Tabs>
+
+启动完成后打开浏览器访问 `http://localhost:5173`（后端监听 `http://127.0.0.1:8088`）。
+
+## 工程结构与关键接口
+
+### 目录分层
+
+```text
+ja-agent-demo/
+├── backend/                          # Spring Boot 3.5 + Java 21 独立 Maven 工程
+│   └── src/main/java/io/github/kongweiguang/ja/demo/
+│       ├── domain/                   # 会话、配置与运行时不可变领域模型
+│       ├── application/              # DemoRuntimeManager、配置热切换、凭据解析与连通性测试
+│       ├── infrastructure/           # @JaTool 工具集、AuditMiddleware、demo-sim 与存储装配
+│       ├── interfaces/               # /api/v1 REST + SSE 控制器与 RFC 7807 异常处理
+│       └── voice/                    # 独立 LiveKit 语音包（JaVoiceLlmBridge、RoomGateway、朗读清洗）
+└── frontend/                         # React 19 + Vite + Tailwind 独立前端工程
+    └── src/
+        ├── components/               # 文本聊天工作区、会话树、审批抽屉、运行观测器
+        └── voice/                    # 独立语音会话控制器、实时字幕合并与光晕/声波舞台
+```
+
+### 主要 API 概览
+
+| 分组 | 代表端点 | 说明 |
+| --- | --- | --- |
+| 配置与诊断 | `GET/PUT /api/v1/config`、`POST /api/v1/config/test`、`GET /api/v1/runtime/diagnostics` | 脱敏配置读取、无停机热切换、连通性探测与运行时健康诊断 |
+| 会话与树分支 | `GET/POST /api/v1/sessions`、`GET .../tree`、`POST .../branch`、`POST .../compact` | 多会话管理、树形分支切换与手动上下文压缩 |
+| 运行与 SSE | `POST /api/v1/sessions/{sid}/runs`、`GET .../runs/{rid}/events` | 幂等创建运行（支持多模态表单）与双游标可重连事件流 |
+| 命令与审批 | `POST .../commands`、`GET/POST .../suspension`、`GET/POST .../outcomes` | 持久控制命令、HITL 审批/提问响应与 `OUTCOME_UNKNOWN` 核对 |
+| 子任务与观测 | `GET/POST .../children`、`GET /api/v1/observability/summary`、`GET /api/v1/mcp/servers` | Sub-run 协作监控、37 项 Micrometer 指标摘要与 MCP 工具状态 |
+| 实时语音（隔离） | `GET /api/v1/voice/status`、`POST/DELETE /api/v1/voice/sessions`、`POST .../interrupt`、`POST .../say` | LiveKit 语音管线健康检测、隔离语音会话、即时打断与文本/复述驱动 |
+
+## 延伸阅读
+
+<CardGrid>
+  <LinkCard
+    title="Spring Boot 集成指南"
+    description="了解 ja-spring-boot-starter 的自动装配、AgentSseBridge 与路由配置。"
+    href="/ja-docs/guide/spring-boot/"
+  />
+  <LinkCard
+    title="端到端实战 Cookbook"
+    description="按场景拆解审批流、多租户隔离与前端 SSE 重连代码。"
+    href="/ja-docs/guide/cookbook/"
+  />
+  <LinkCard
+    title="上生产架构与检查清单"
+    description="PostgreSQL 12 表部署、同源前端打包与优雅排空 drain() 清单。"
+    href="/ja-docs/reference/production-guide/"
+  />
+</CardGrid>

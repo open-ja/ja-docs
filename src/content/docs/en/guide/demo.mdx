@@ -1,0 +1,170 @@
+---
+title: Reference App (ja-agent-demo)
+description: Full-stack reference application built with Ja 0.3.5, Spring Boot 3.5, React 19, and livekit-agents-java 0.1.3—demonstrating durable text agents, HITL approvals, multimodal runs, sub-runs, and an isolated LiveKit realtime voice mode.
+---
+
+{/* @author kongweiguang */}
+
+import { Card, CardGrid, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
+
+**[ja-agent-demo](https://github.com/open-ja/ja-agent-demo)** is the official full-stack reference application under OpenJa (Apache-2.0). Built with **Java 21 + Spring Boot 3.5 + React 19 + Vite**, it integrates the real **Ja 0.3.5** runtime and **`livekit-agents-java 0.1.3`** so you can explore Ja's production patterns hands-on in minutes.
+
+:::tip[Repository & Zero-Credential Mode]
+GitHub repository: [https://github.com/open-ja/ja-agent-demo](https://github.com/open-ja/ja-agent-demo)
+No LLM API key is required to get started—the built-in `demo-sim` mode simulates streaming reasoning, parallel/sequential tool calls, HITL suspensions, and recovery offline.
+:::
+
+## Architecture Overview
+
+```mermaid
+flowchart TB
+    subgraph FE["Frontend Studio (React 19 + Vite + TypeScript)"]
+        ChatUI["Text Chat Workspace (Tree Sessions · Dual-Cursor SSE · HITL Drawer · Inspector)"]
+        VoiceUI["Realtime Voice Mode (livekit-client · Aura/Bar Stage · Live Captions · Tool Pills)"]
+    end
+
+    subgraph BE["Backend Service (Spring Boot 3.5 · Java 21 · :8088)"]
+        RestSSE["/api/v1/* (POST /runs · GET /events · HITL · Sub-runs · Hot Config Swap)"]
+        VoiceAPI["/api/v1/voice/* (JWT Signer · Room Gateway · JaVoiceLlmBridge · Speech Sanitizer)"]
+        Runtime["Ja 0.3.5 AgentRuntime (RunEngine · Guardrails · 3-Tier Compaction · CostEstimator)"]
+        LKAgent["livekit-agents-java 0.1.3 (Silero VAD · Smart Turn v3 · RoomIO)"]
+    end
+
+    subgraph Infra["Storage & Realtime Media"]
+        DB["12-Table JDBC (H2 / PostgreSQL) + LocalStorageBundle (Zero DB BLOBs)"]
+        LLM["Multi-Protocol LLMs (OpenAI · Anthropic · Gemini · DeepSeek · Magpie · demo-sim)"]
+        LK["LiveKit Server (WebRTC) + OpenAI-Compatible STT / TTS"]
+    end
+
+    ChatUI <--> RestSSE
+    RestSSE <--> Runtime
+    VoiceUI <--> VoiceAPI
+    VoiceUI <--> LK
+    VoiceAPI <--> LKAgent
+    LKAgent <--> Runtime
+    LKAgent <--> LK
+    Runtime <--> DB
+    Runtime <--> LLM
+```
+
+## What It Demonstrates
+
+<CardGrid>
+  <Card title="Split Run Start & Dual-Cursor SSE" icon="rocket">
+    Decouples idempotent <code>POST /api/v1/sessions/&#123;sid&#125;/runs</code> (<code>202 Accepted</code>) from reconnectable <code>GET .../events</code> using <code>Last-Event-ID</code> and <code>deliveryMode: REPLAY | LIVE</code>.
+  </Card>
+  <Card title="12-Table Zero-BLOB JDBC & Tree Sessions" icon="list-format">
+    Runs <code>ja-store-jdbc</code> (file H2 locally, PostgreSQL in prod) + <code>ja-store-local</code> with interactive session tree branching, 3-tier context compaction (<code>/compact</code>), and offloaded tool output inspection.
+  </Card>
+  <Card title="HITL Suspension & Durable Recovery" icon="approve-check-circle">
+    Demonstrates tool approval flows, structured <code>ask_user</code> forms, client-side <code>EXTERNAL_CALL</code> tools, durable commands (<code>PAUSE / RESUME / STEER / FOLLOW_UP / CANCEL</code>), and <code>OUTCOME_UNKNOWN</code> reconciliation.
+  </Card>
+  <Card title="Multimodal, Structured Output & Sub-runs" icon="puzzle">
+    Showcases image/PDF attachment upload budgets, strongly typed <code>OutputContract</code> JSON decoding, delegated child-run monitoring, Prompt Injection / PII guardrails, and <code>maxCost</code> budget tracking.
+  </Card>
+  <Card title="Isolated LiveKit Realtime Voice Mode" icon="comment-alt">
+    Powered by <code>livekit-agents-java 0.1.3</code> + <code>livekit-rtc 0.1.3</code> with Silero VAD and Smart Turn v3: full-duplex speech, instant barge-in, synchronized captions, live tool pills, and an Aura / Bar audio stage completely isolated from text sessions.
+  </Card>
+  <Card title="Hot Config Swap & Offline Demo Mode" icon="setting">
+    Hot-swap between OpenAI Completions / Responses, Anthropic, Google Gemini, DeepSeek, local Magpie, or offline <code>demo-sim</code> via <code>PUT /api/v1/config</code>—API keys stay memory-only and are never echoed back.
+  </Card>
+</CardGrid>
+
+## Quickstart
+
+Prerequisites: **JDK 21**, **Maven 3.9+**, **Node.js 22+**, and **pnpm**.
+
+```bash
+git clone https://github.com/open-ja/ja-agent-demo.git
+cd ja-agent-demo
+```
+
+<Tabs>
+  <TabItem label="Zero-Credential Offline Demo">
+```bash
+# Terminal 1: start backend with built-in demo-sim provider
+JA_DEMO_MODE=demo mvn -f backend/pom.xml spring-boot:run
+
+# Terminal 2: start frontend
+cd frontend
+pnpm install --frozen-lockfile
+pnpm dev -- --host 127.0.0.1
+```
+  </TabItem>
+  <TabItem label="Connect a Real LLM">
+```bash
+# Terminal 1: provide credentials for any supported protocol (OpenAI / Anthropic / Gemini / DeepSeek)
+export JA_LLM_PROVIDER=openai
+export JA_LLM_API=openai-completions
+export JA_LLM_MODEL=gpt-4o-mini
+export JA_LLM_API_KEY=<your-api-key>
+mvn -f backend/pom.xml spring-boot:run
+
+# Terminal 2: start frontend
+cd frontend && pnpm install --frozen-lockfile && pnpm dev -- --host 127.0.0.1
+```
+  </TabItem>
+  <TabItem label="Enable LiveKit Realtime Voice">
+```bash
+# 1. Start a local LiveKit server (defaults to ws://localhost:7880 with devkey / secret)
+livekit-server --dev --bind 0.0.0.0
+
+# 2. Run an OpenAI-compatible STT / TTS server (defaults to http://127.0.0.1:8001/v1)
+#    Override with JA_VOICE_SPEECH_BASE_URL, JA_VOICE_SPEECH_API_KEY, JA_VOICE_STT_MODEL, JA_VOICE_TTS_MODEL
+
+# 3. Open the UI and switch to Voice / Digital Human Mode to talk directly with Ja Agent
+```
+  </TabItem>
+</Tabs>
+
+Open `http://localhost:5173` in your browser (the backend listens on `http://127.0.0.1:8088`).
+
+## Project Layout & API Surface
+
+### Repository Structure
+
+```text
+ja-agent-demo/
+├── backend/                          # Standalone Spring Boot 3.5 + Java 21 Maven project
+│   └── src/main/java/io/github/kongweiguang/ja/demo/
+│       ├── domain/                   # Immutable session, config, and runtime domain records
+│       ├── application/              # DemoRuntimeManager, hot config swap, credential & probe logic
+│       ├── infrastructure/           # @JaTool tools, AuditMiddleware, demo-sim, storage wiring
+│       ├── interfaces/               # /api/v1 REST + SSE controllers and RFC 7807 error handling
+│       └── voice/                    # Isolated LiveKit voice package (JaVoiceLlmBridge, RoomGateway, sanitizer)
+└── frontend/                         # Standalone React 19 + Vite + Tailwind app
+    └── src/
+        ├── components/               # Text chat studio, session tree, HITL drawer, runtime inspector
+        └── voice/                    # Isolated voice controller, transcript merger, Aura/Bar stage
+```
+
+### Key REST & SSE Endpoints
+
+| Group | Endpoints | Purpose |
+| --- | --- | --- |
+| Config & Diagnostics | `GET/PUT /api/v1/config`, `POST /api/v1/config/test`, `GET /api/v1/runtime/diagnostics` | Redacted config inspection, live runtime hot-swap, connectivity test, and diagnostics |
+| Sessions & Tree | `GET/POST /api/v1/sessions`, `GET .../tree`, `POST .../branch`, `POST .../compact` | Multi-session CRUD, tree branching, and manual context compaction |
+| Runs & SSE | `POST /api/v1/sessions/{sid}/runs`, `GET .../runs/{rid}/events` | Idempotent run start (JSON or multipart attachments) and reconnectable dual-cursor SSE |
+| Commands & HITL | `POST .../commands`, `GET/POST .../suspension`, `GET/POST .../outcomes` | Durable commands, HITL approval / `ask_user` responses, and `OUTCOME_UNKNOWN` resolution |
+| Sub-runs & Metrics | `GET/POST .../children`, `GET /api/v1/observability/summary`, `GET /api/v1/mcp/servers` | Delegated sub-run tracking, 37 Micrometer metrics summary, and MCP server tools |
+| Realtime Voice (Isolated) | `GET /api/v1/voice/status`, `POST/DELETE /api/v1/voice/sessions`, `POST .../interrupt`, `POST .../say` | Voice pipeline health probe, isolated LiveKit rooms, instant barge-in, and text/echo triggers |
+
+## Next Steps
+
+<CardGrid>
+  <LinkCard
+    title="Spring Boot Integration"
+    description="Explore ja-spring-boot-starter auto-configuration, AgentSseBridge, and model routing."
+    href="/ja-docs/en/guide/spring-boot/"
+  />
+  <LinkCard
+    title="End-to-End Cookbook"
+    description="Step-by-step recipes for HITL approval flows, multi-tenant SaaS, and TypeScript SSE clients."
+    href="/ja-docs/en/guide/cookbook/"
+  />
+  <LinkCard
+    title="Production Guide"
+    description="PostgreSQL 12-table setup, same-origin frontend packaging, and graceful drain() checklist."
+    href="/ja-docs/en/reference/production-guide/"
+  />
+</CardGrid>
