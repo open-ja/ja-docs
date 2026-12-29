@@ -5,7 +5,7 @@ description: Deep dive into the 5-port AgentStore, 9 RunCommit commands, Executi
 
 <!-- @author kongweiguang -->
 
-Ja 0.3.4 guarantees no lost progress and no duplicate side effects across restarts or network blips through the **unified 5-port `AgentStore`**, **preflight persistence (`PrepareToolBatch`)**, **lease fencing (`ExecutionFence`)**, **durable cancellation (`CancelResult`)**, **automated crash recovery (`RunRecoveryScanner`)**, and **`OUTCOME_UNKNOWN` operator reconciliation**.
+Ja 0.3.5 guarantees no lost progress and no duplicate side effects across restarts or network blips through the **unified 5-port `AgentStore`**, **preflight persistence (`PrepareToolBatch`)**, **lease fencing (`ExecutionFence`)**, **durable cancellation (`CancelResult`)**, **automated crash recovery (`RunRecoveryScanner`)**, and **`OUTCOME_UNKNOWN` operator reconciliation**.
 
 ## 1. Unified 5-Port `AgentStore`
 
@@ -35,7 +35,8 @@ Every adapter locks strictly in order **`Session → Run → Checkpoint → Inte
 
 Both lease renewal and cancellation intents are durable state:
 
-- **`renew(...)` returns `RenewResult`** carrying `LeaseStatus`: **`RENEWED` | `CANCEL_REQUESTED` | `FENCE_LOST`**. During `CANCEL_REQUESTED`, leases continue renewing so confirmed non-`SAFE` tool results can commit safely before closing.
+- **`renew(...)` returns `RenewResult`** carrying `LeaseStatus`: **`RENEWED` | `CANCEL_REQUESTED` | `FENCE_LOST`**. Lease renewals are driven by a shared **`SegmentLease`** timer dispatching virtual-thread renewals rather than one timer thread per active run.
+- **Unified durable `ja_run_command`**: cancellation, pause, and resume intents persist in `ja_run_command` (idempotent by `operation_key`), are drained before run phases, rejected transactionally if the run is already terminal, and checked atomically inside `FinishRun`.
 - **`store.requestCancel(CancelRequest)` returns `CancelResult`** carrying `state`, `newlyRequested`, and `terminal`. **Never assume returning means terminal `CANCELLED`**—handle `CANCEL_REQUESTED` separately!
 
 ### Versioned Profile Recovery & Hot-Update Idempotency (Ja 0.3.4)
@@ -57,9 +58,7 @@ if (!cancel.terminal()) {
 
 ## 4. Automated Crash Recovery (`RunRecoveryScanner`) & Stable Cursors
 
-With `autoRecovery(true)`, `RunRecoveryScanner` paginates recoverable runs via **`RecoveryCursor`**, refreshes `clock.instant()` before every `claim`, and decouples lightweight due-suspension scans (**`DueSuspensionCursor`**) from heavy recovery scans.
-
-> **Startup scan note**: even when `autoRecovery` is `false`, `AgentRuntime` calls `reconcileOpenChildWaits()` at startup (scanning `store.listAllSessions(128, offset)`) to inspect stranded `SUSPENDED` child waits.
+With `autoRecovery(true)`, `RunRecoveryScanner` paginates recoverable runs via **`RecoveryCursor`**, refreshes `clock.instant()` before every `claim`, uses **`FOR UPDATE SKIP LOCKED`** on `ja_session` and `ja_run` with jittered backoff and candidate shuffling to avoid multi-replica lock contention, and decouples lightweight due-suspension scans (**`DueSuspensionCursor`**) from heavy recovery scans.
 
 ### Recovery Decision Rules for Tool Intents
 

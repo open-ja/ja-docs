@@ -1,28 +1,28 @@
 ---
 title: Spring Boot Integration
-description: Integrate Spring Boot 3.5 with ja-agent-spring-boot-starter—JDBC auto-config, ModelRouteResolver, split POST /runs + reconnectable SSE, Actuator health check, and complete YAML reference.
+description: Integrate Spring Boot 3.5 with ja-spring-boot-starter—unified ja.storage.* config, ModelRouteResolver, split POST /runs + reconnectable SSE, Actuator health check, and complete YAML reference.
 ---
 
 {/* @author kongweiguang */}
 
-`ja-agent-spring-boot-starter` delivers out-of-the-box auto-configuration for **Spring Boot 3.5** (baseline `3.5.14`) while keeping `ja-ai` and `ja-agent-core` completely free of Spring dependencies.
+`ja-spring-boot-starter` delivers out-of-the-box auto-configuration for **Spring Boot 3.5** (baseline `3.5.14`) while keeping `ja-ai` and `ja-core` completely free of Spring dependencies.
 
 With the starter you get:
-- Declarative `ja.agent.*` properties in `application.yml` for model (`temperature`), store (`MEMORY` / `JSONL` / `JDBC`), HTTP pool (`http.*`), bounded queues (`pending-queue.*`), cost policy (`budget.cost-policy`), compaction, retries, loop guard, admission limits, approvals, sub-runs, attachments, and SSE;
+- Declarative **`ja.storage.*`** unified storage settings (`auto` | `jdbc` | `local` | `ephemeral`, priority `JDBC > LOCAL > EPHEMERAL`) plus `ja.agent.*` properties in `application.yml` for model (`temperature`), HTTP pool (`http.*`), bounded queues (`pending-queue.*`), cost policy (`budget.cost-policy`), guardrails (`guardrail.*`), tool output offloading (`tool-output.offload.*`), S3 blobs (`blob.s3.*`), Redis cluster (`redis.*`), compaction, retries, loop guard, admission limits, approvals, sub-runs, attachments, and SSE;
 - **`ModelRouteResolver`** to resolve official protocol default base URLs and credential IDs without silently inheriting primary credentials across origins or protocols;
 - Proxy-aware `@JaTool` scanning across any Spring `@Component` / `@Service`;
-- Automatic wiring of host-declared `AgentStore`, `AgentExtension`, `AgentMiddleware`, `ToolGuardrail`, and `RunProfile` beans (plus `OtelExecutionTraceBridge` and Actuator `JaAgentHealthIndicator`);
+- Automatic wiring of host-declared `AgentStore`, `AgentExtension`, `AgentMiddleware`, `ToolGuardrail`, `InputGuardrail`, `OutputGuardrail`, and `RunProfile` beans (plus `OtelExecutionTraceBridge` and Actuator `JaHealthIndicator`);
 - Injectable `AgentSseBridge` for Spring MVC controllers supporting 3-segment `Last-Event-ID` reconnection that **never cancels background runs on disconnect**.
 
 ## 1. Add Dependencies
 
 ```xml
 <dependencies>
-  <!-- Ja Spring Boot Starter (transitively includes ja-ai and ja-agent-core) -->
+  <!-- Ja Spring Boot Starter (transitively includes ja-ai and ja-core) -->
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
-    <artifactId>ja-agent-spring-boot-starter</artifactId>
-    <version>0.3.4</version>
+    <artifactId>ja-spring-boot-starter</artifactId>
+    <version>0.3.5</version>
   </dependency>
 
   <!-- Required only when exposing SSE endpoints via Spring MVC -->
@@ -31,11 +31,18 @@ With the starter you get:
     <artifactId>spring-boot-starter-web</artifactId>
   </dependency>
 
-  <!-- Optional: multi-node JDBC persistence (pair with ja.agent.store.type: jdbc) -->
+  <!-- Optional: single-node local persistence (auto-activates when no DataSource is present) -->
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
-    <artifactId>ja-agent-store-jdbc</artifactId>
-    <version>0.3.4</version>
+    <artifactId>ja-store-local</artifactId>
+    <version>0.3.5</version>
+  </dependency>
+
+  <!-- Optional: multi-node JDBC persistence (pair with ja.storage.mode: jdbc) -->
+  <dependency>
+    <groupId>io.github.kongweiguang</groupId>
+    <artifactId>ja-store-jdbc</artifactId>
+    <version>0.3.5</version>
   </dependency>
 </dependencies>
 ```
@@ -44,6 +51,12 @@ With the starter you get:
 
 ```yaml
 ja:
+  storage:
+    mode: auto # auto | jdbc | local | ephemeral (priority: JDBC > LOCAL > EPHEMERAL)
+    local:
+      dir: ./ja-data # hosts sessions/, blobs/, and tool-outputs/
+    jdbc:
+      auto-install-schema: false # verify only in prod; manage DDL via Flyway/Liquibase
   agent:
     enabled: true
     system-prompt: "You are a careful backend business assistant."
@@ -57,10 +70,7 @@ ja:
       temperature: 0.2
       thinking-level: OFF
       max-tokens: 4096
-    store:
-      type: jdbc                 # MEMORY (default) | JSONL | JDBC (requires ja-agent-store-jdbc + DataSource)
-      auto-install-schema: false # verify only in prod; manage DDL via Flyway/Liquibase
-    # auto-recovery is tri-state Boolean: omitted/null defaults to true for JDBC, false for MEMORY/JSONL
+    # auto-recovery is tri-state Boolean: omitted/null defaults to true for JDBC, false otherwise
     http:
       connect-timeout: 10s
       read-timeout: 120s
@@ -88,7 +98,7 @@ ja:
 ```
 
 :::tip[About `ModelRouteResolver`, `base-url` & default `credential-id`]
-In Ja 0.3.4, `ja.agent.model.provider` defaults to **`null`** (inferred from `api`), and `ja.agent.model.credential-id` defaults to **`null`**. **`provider` is only an observability label and never selects vendor endpoints or switches protocol**—`provider: deepseek` does not route requests to DeepSeek by itself.
+In Ja 0.3.5, `ja.agent.model.provider` defaults to **`null`** (inferred from `api`), and `ja.agent.model.credential-id` defaults to **`null`**. **`provider` is only an observability label and never selects vendor endpoints or switches protocol**—`provider: deepseek` does not route requests to DeepSeek by itself.
 
 **Third-party vendors such as DeepSeek require an explicit `base-url`** (for example `https://api.deepseek.com/v1`). Setting only `provider: deepseek` + `credential-id: DEEPSEEK_API_KEY` while omitting `base-url` still points at the official default endpoint and fails. Obsolete `endpoint`-style model properties are rejected fast at startup—use `base-url` instead.
 
@@ -132,7 +142,7 @@ import io.github.kongweiguang.ja.agent.run.AgentRun;
 import io.github.kongweiguang.ja.agent.run.RunKey;
 import io.github.kongweiguang.ja.agent.run.RunRequest;
 import io.github.kongweiguang.ja.agent.session.SessionKey;
-import io.github.kongweiguang.ja.agent.spring.web.AgentSseBridge;
+import io.github.kongweiguang.ja.spring.web.AgentSseBridge;
 import java.time.Duration;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -199,10 +209,10 @@ If `session.start(...)` hits a timeout or disconnect at the admission persistenc
 
 All auto-configurations are gated by `ja.agent.enabled=true`:
 
-1. **`JaAgentObservabilityAutoConfiguration`**: when `ja-agent-observability` and a `MeterRegistry` bean exist and `ja.agent.observability.enabled=true`, wires `ObservabilityMiddleware`, `operationalMetrics(observability.metrics())`, and optional `OtelExecutionTraceBridge`.
-2. **`JaAgentAutoConfiguration`**: registers default beans (`@ConditionalOnMissingBean`), supports `ja.agent.store.type=jdbc` for `JdbcAgentStore`, and gathers all host-declared extensions.
-3. **`JaAgentWebAutoConfiguration`**: registers `AgentSseBridge` when Spring MVC `SseEmitter` and `EventDelivery` are present.
-4. **`JaAgentHealthIndicator`**: registered when Spring Boot Actuator is present, reporting `RuntimeState` (`RUNNING` / `DRAINING` / `CLOSING` / `CLOSED`) so Kubernetes `readinessProbe` pulls pods out during two-phase draining.
+1. **`JaObservabilityAutoConfiguration`**: when `ja-observability` and a `MeterRegistry` bean exist and `ja.agent.observability.enabled=true`, wires `ObservabilityMiddleware`, `operationalMetrics(observability.metrics())`, and optional `OtelExecutionTraceBridge`.
+2. **`JaAutoConfiguration`**: registers default beans (`@ConditionalOnMissingBean`), resolves `ja.storage.mode` (`JDBC > LOCAL > EPHEMERAL`), and gathers all host-declared extensions.
+3. **`JaWebAutoConfiguration`**: registers `AgentSseBridge` when Spring MVC `SseEmitter` and `EventDelivery` are present.
+4. **`JaHealthIndicator`**: registered when Spring Boot Actuator is present, reporting `RuntimeState` (`RUNNING` / `DRAINING` / `CLOSING` / `CLOSED`) so Kubernetes `readinessProbe` pulls pods out during two-phase draining.
 
 ### Host-Declared Beans Automatically Wired
 
@@ -212,7 +222,7 @@ All auto-configurations are gated by `ja.agent.enabled=true`:
 | `CredentialResolver` / `RetryPolicy` / `HttpTransport` / `ProviderRegistry` | Single override | Custom secret vault (Vault/KMS), retry policy, or HTTP proxy |
 | `ModelProvider` | Multi-bean ordered | Add or override model protocol adapters |
 | `AgentTool` / `@JaTool` bean | Multi-bean ordered | Register programmatic or annotated tools |
-| `AgentExtension` | Multi-bean ordered | Mount `McpExtension`, `SkillsExtension`, `WorkspaceExtension`, etc. |
+| `AgentExtension` | Multi-bean ordered | Mount `McpExtension`, `SkillsExtension`, `SandboxExtension`, etc. |
 | `AgentMiddleware` | Multi-bean ordered | Mount interceptors (including auto-configured `ObservabilityMiddleware`) |
 | `ToolGuardrail` | Multi-bean ordered | Mount global tool safety guardrails |
 | `ContextContributor` / `PromptSection` | Multi-bean ordered | Inject dynamic context or static prompt sections |
@@ -253,9 +263,9 @@ All auto-configurations are gated by `ja.agent.enabled=true`:
 | `ja.agent.model.temperature` | `Double` | `null` | Sampling temperature override (persisted in `RunProfileSnapshot`) |
 | `ja.agent.model.thinking-level` | `ThinkingLevel` | `OFF` | Reasoning effort (`OFF` / `MINIMAL` / `LOW` / `MEDIUM` / `HIGH`) |
 | `ja.agent.model.max-tokens` | `Integer` | `null` | Max output tokens |
-| `ja.agent.store.type` | `StoreType` | `MEMORY` | Storage backend: `MEMORY` / `JSONL` / **`JDBC`** |
-| `ja.agent.store.directory` | `String` | `${java.io.tmpdir}/ja-agent-sessions` | Directory for `JSONL` store |
-| `ja.agent.store.auto-install-schema` | `boolean` | **`false`** | Auto-create tables on startup in `JDBC` mode (keep `false` in prod) |
+| `ja.storage.mode` | `Mode` | `auto` | Unified storage mode: `auto` \| `jdbc` \| `local` \| `ephemeral` (`JDBC > LOCAL > EPHEMERAL`) |
+| `ja.storage.local.dir` | `String` | `./ja-data` | Root dir for `LocalStorageBundle` (`sessions/`, `blobs/`, `tool-outputs/`) |
+| `ja.storage.jdbc.auto-install-schema` | `boolean` | **`false`** | Auto-create tables on startup in `jdbc` mode (keep `false` in prod) |
 | `ja.agent.http.*` | `OkHttpTransportOptions` | `10s / 120s / 30s / null / 128 / 64 / 16 / 5m` | `connect-timeout` / `read-timeout` / `write-timeout` / `call-timeout` / `max-requests` / `max-requests-per-host` / `max-idle-connections` / `keep-alive-duration` |
 | `ja.agent.retry.*` | — | `max-attempts=3`, `initial-delay=300ms`, `max-delay=10s` | Exponential backoff honoring `Retry-After` and remaining deadline |
 
@@ -275,3 +285,7 @@ All auto-configurations are gated by `ja.agent.enabled=true`:
 | `ja.agent.attachments.*` | `max-file-bytes=10485760`, `max-request-bytes=26214400`, `max-attachments-per-message=8`, `max-attachments-per-request=16` |
 | `ja.agent.sse.*` | `buffer-size=256`, `heartbeat-interval=15s`, `max-timeout=10m` |
 | `ja.agent.observability.*` | `enabled=true`, `metrics-enabled=true`, `tracing-enabled=false`, `histogram-enabled=false`, `allowed-providers=[openai, anthropic, google, mock]` |
+| `ja.agent.guardrail.*` | `enabled=false`, `prompt-injection-enabled=true`, `prompt-injection-mode=BLOCK`, `pii-redaction-enabled=true`, `max-input-chars=null`, `max-output-chars=null`, `max-output-guard-retries=2` |
+| `ja.agent.tool-output.offload.*` | `enabled=false`, `max-bytes=65536`, `max-lines=2000`, `preview-lines=50`, `preview-bytes=8192`, `max-entries=1024`, `max-total-bytes=67108864` |
+| `ja.agent.blob.s3.*` | `enabled=false`, `bucket`, `prefix=ja-attachments`, `region=us-east-1`, `endpoint-override`, `force-path-style=false`, `access-key-id`, `secret-access-key`, `request-timeout=30s`, `max-object-bytes=52428800` |
+| `ja.agent.redis.*` | `enabled=false`, `uri`, `host=localhost`, `port=6379`, `password`, `database=0`, `ssl=false`, `key-prefix=ja`, `connect-timeout=2s`, `socket-timeout=2s`, `permit-ttl=60s`, `max-total-connections=16`, `live-events-enabled=true`, `admission-enabled=true` |

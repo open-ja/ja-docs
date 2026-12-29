@@ -1,11 +1,11 @@
 ---
 title: HITL 审批与交互提问
-description: 使用统一的 SuspensionBatch 承载工具人工审批、内置 ask_user 结构化表单提问与子任务等待，提供有界终态感知恢复示例。
+description: 使用统一的 SuspensionBatch 承载工具人工审批、ask_user 表单提问、子任务等待与 EXTERNAL_CALL 外部工具执行。
 ---
 
 <!-- @author kongweiguang -->
 
-Ja 0.3.4 用一套统一的 **`SuspensionBatch`（挂起批）** 机制承接全部三种挂起场景：**工具审批（`APPROVAL`）**、**结构化交互提问（`USER_INPUT`）** 与 **子任务等待（`CHILD_WAIT`）**。挂起期间零副作用、释放租约、不占线程，支持跨 HTTP 请求、跨页面刷新乃至跨节点无缝恢复同一 `AgentRun<T>`。
+Ja 0.3.5 用一套统一的 **`SuspensionBatch`（挂起批）** 机制承接全部四种挂起场景：**工具审批（`APPROVAL`）**、**结构化交互提问（`USER_INPUT`）**、**子任务等待（`CHILD_WAIT`）** 与 **外部工具执行（`EXTERNAL_CALL`）**。挂起期间零副作用、释放租约、不占线程，支持跨 HTTP 请求、跨页面刷新乃至跨节点无缝恢复同一 `AgentRun<T>`。
 
 ## 1. 统一挂起状态机
 
@@ -27,6 +27,7 @@ flowchart TD
 | `APPROVAL` | `@JaTool(requiresApproval=true)`、`ApprovalPolicy.requiredTools`、`GuardrailDecision.AskApproval` | `ApprovalRequest(toolCallId, toolName, argumentSummary, reason)` | `ApprovalAnswer(boolean approved, String reason)` | 是 |
 | `USER_INPUT` | 内置 `ask_user` 工具、`GuardrailDecision.AskInput` | `InputRequest(title, description, JsonObject schema)` | `InputSubmission(JsonObject values)` | 是 |
 | `CHILD_WAIT` | 内置 `wait_subtasks` 工具 | `ChildWaitRequest(childRuns, requireAll, waitUntil)` | `ChildWaitResult(outcomes, timedOut)` | 否（运行时内部） |
+| `EXTERNAL_CALL` | `ToolExecutionTarget.EXTERNAL` 工具 | 外部调用参数与上下文快照 | 通过 `submitSuspension` 回填工具执行结果 | 是（客户端/远端 Worker） |
 
 ## 2. 两条安全不变量
 

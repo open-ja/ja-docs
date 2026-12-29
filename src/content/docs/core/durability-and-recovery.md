@@ -5,7 +5,7 @@ description: 深入理解 AgentStore 五端口、9 种 RunCommit、ExecutionFenc
 
 <!-- @author kongweiguang -->
 
-Ja 0.3.4 通过 **统一 `AgentStore` 五端口**、**全工具批前置落盘（`PrepareToolBatch`）**、**租约围栏（`ExecutionFence`）**、**耐久取消（`CancelResult`）**、**自动崩溃恢复扫描（`RunRecoveryScanner`）** 以及 **`OUTCOME_UNKNOWN` 人工账本核对**，确保多节点重启或网络闪断时既不丢进度、也不重复执行副作用。
+Ja 0.3.5 通过 **统一 `AgentStore` 五端口**、**全工具批前置落盘（`PrepareToolBatch`）**、**租约围栏（`ExecutionFence`）**、**耐久取消（`CancelResult`）**、**自动崩溃恢复扫描（`RunRecoveryScanner`）** 以及 **`OUTCOME_UNKNOWN` 人工账本核对**，确保多节点重启或网络闪断时既不丢进度、也不重复执行副作用。
 
 ## 1. 统一 `AgentStore` 五大端口
 
@@ -33,12 +33,13 @@ Ja 0.3.4 通过 **统一 `AgentStore` 五端口**、**全工具批前置落盘�
 
 ## 3. 租约围栏（`ExecutionFence`）与耐久取消（`CancelResult`）
 
-在 Ja 0.3.4 中，租约续期与取消指令都是持久化状态：
+在 Ja 0.3.5 中，租约续期与取消指令都是持久化状态：
 
-- **`renew(...)` 返回 `RenewResult`**：包含 `LeaseStatus` 枚举 **`RENEWED` | `CANCEL_REQUESTED` | `FENCE_LOST`**。在 `CANCEL_REQUESTED` 期间，引擎仍会持续续期租约，允许已确认的非 `SAFE` 工具结果落盘并安全完成协议闭合。
+- **`renew(...)` 返回 `RenewResult`**：包含 `LeaseStatus` 枚举 **`RENEWED` | `CANCEL_REQUESTED` | `FENCE_LOST`**。在 `CANCEL_REQUESTED` 期间，引擎仍会持续续期租约，允许已确认的非 `SAFE` 工具结果落盘并安全完成协议闭合。底层采用共享 `SegmentLease` 定时器将续期派发至虚拟线程，降低线程占用。
+- **统一耐久控制命令队列（`ja_run_command`）**：`STEER`、`FOLLOW_UP`、`PAUSE`、`RESUME` 均持久化入队（`RunCommandKind`），支持运行前排空、事务化拒收以及在 `FinishRun` 提交时的原子未处理命令校验。
 - **`store.requestCancel(CancelRequest)` 返回 `CancelResult`**：包含 `state`、`newlyRequested`、`terminal`。**切勿假设调用返回后就已经进入终态 `CANCELLED`**——必须分别处理 `CANCEL_REQUESTED` 与 `CANCELLED`！
 
-### 版本化 Profile 恢复与热更新幂等（Ja 0.3.4）
+### 版本化 Profile 恢复与热更新幂等（Ja 0.3.4+）
 
 - **历史定义与当前授权分离校验**：`RecoveryValidator` 先通过 `resolveForRecovery(sessionKey, profileId, version, fingerprint)` 校验冻结的 v2/v3 历史定义，再单独调用 `resolve(sessionKey, profileId)` 验证当前 active 授权与 `ProfileCeiling`；因此仅修改 Prompt 发布 v2 不会打断 v1 挂起恢复，但删除 Profile 或撤销模型/工具/MCP 权限会立刻 fail-closed。
 - **暂态故障可重试**：当 `RunProfileResolver` 抛出可重试 `JaException` 时，恢复验证返回非终态 `PROFILE_RESOLVER_UNAVAILABLE`，等待恢复扫描器重试。
@@ -57,9 +58,7 @@ if (!cancel.terminal()) {
 
 ## 4. 自动崩溃恢复（`RunRecoveryScanner`）与游标稳定性
 
-开启 `autoRecovery(true)` 后，`RunRecoveryScanner` 通过 **`RecoveryCursor`** 稳定分页扫描可恢复运行，每次 `claim` 前刷新 `clock.instant()`，并将轻量级到期审批扫描（**`DueSuspensionCursor`**）与重型恢复扫描解耦。
-
-> **启动扫描说明**：即使 `autoRecovery` 设为 `false`，`AgentRuntime` 启动时也会调用 `reconcileOpenChildWaits()` 扫描 `store.listAllSessions(128, offset)` 以检查遗留的 `SUSPENDED` 子任务等待。
+开启 `autoRecovery(true)` 后，`RunRecoveryScanner` 通过 **`RecoveryCursor`** 稳定分页扫描可恢复运行，结合 **抖动（jitter）+ 随机打乱（shuffle）+ JDBC `FOR UPDATE SKIP LOCKED`** 消除多副本同时恢复时的惊群与锁冲突，每次 `claim` 前刷新 `clock.instant()`，并将轻量级到期审批扫描（**`DueSuspensionCursor`**）与重型恢复扫描解耦。
 
 ### 崩溃恢复时的工具意图判定规则
 

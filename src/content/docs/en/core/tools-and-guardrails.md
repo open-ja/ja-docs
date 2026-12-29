@@ -273,7 +273,7 @@ var flatSearchTool = Tools.define(
 3. **Custom `AgentTool` SPI**: implement `AgentTool` directly to customize `origin()` or include external environment/policy digests in `environmentFingerprint()` (prevents approval drift across policy changes).
 
 :::tip[Never guess tool source from name prefixes: use sealed `ToolOrigin`]
-Every Ja 0.3.4 tool exposes a strongly typed sealed **`ToolOrigin`** via `AgentTool.origin()`:
+Every Ja 0.3.5 tool exposes a strongly typed sealed **`ToolOrigin`** via `AgentTool.origin()`:
 - `ToolOrigin.Local`: host JVM `@JaTool` or `Tools.define` tool;
 - `ToolOrigin.Extension`: tool registered by an `AgentExtension` (e.g. Skills, Workspace);
 - `ToolOrigin.Mcp`: remote MCP tool bridged by `McpExtension`.
@@ -288,6 +288,7 @@ Every Ja 0.3.4 tool exposes a strongly typed sealed **`ToolOrigin`** via `AgentT
 | `concurrencySafe` | `true` | Whether independent calls may run concurrently on virtual threads |
 | `evictable` / `prunable` | `true` / `true` | Set `prunable = false` to exempt critical output from Tier-1 pruning |
 | `requiresApproval` | `false` | Mandatory human approval (cannot be bypassed by `AskInput` or `ask_user`) |
+| `target` (`ToolFlags.executionTarget`) | `HOST` | `HOST` runs inside the JVM; `EXTERNAL` suspends with `SuspensionKind.EXTERNAL_CALL` for client/remote worker execution |
 | `returnDirect` | `false` | Returns directly as the final answer when every call in the batch succeeds with `returnDirect = true` |
 | `replayPolicy` | `NEVER` | `SAFE` (replayable on crash) or `NEVER` (transitions to `OUTCOME_UNKNOWN` when ambiguous) |
 
@@ -394,6 +395,14 @@ ContextContributor tenantFacts = (turnContext, cancellation) -> {
 
 ---
 
-## 4. Large Output Head+Tail Protection
+## 4. Input/Output Content Guardrails (`InputGuardrail` & `OutputGuardrail`)
 
-`DefaultToolOutputProjector` caps individual tool outputs at **64 KiB / 2,000 lines**, applying UTF-8-safe `head + tail` truncation so huge query results cannot blow out the context window. Mark full-document tools (like `read_skill` or `read_file`) with **`prunable = false`** to opt out of Tier-1 pruning.
+Alongside tool-call guardrails, Ja `0.3.5` provides **`InputGuardrail`** and **`OutputGuardrail`** SPIs with built-in implementations (`PromptInjectionGuardrail`, `PiiRedactionGuardrail`, `ContentLengthGuardrail`) configured via `ja.agent.guardrail.*` (disabled by default):
+
+- `prompt-injection-enabled` (`true`), `prompt-injection-mode` (`BLOCK`);
+- `pii-redaction-enabled` (`true`): bidirectional PII/credential redaction;
+- `max-input-chars` / `max-output-chars` (`null`), `max-output-guard-retries` (`2`).
+
+## 5. Large Output Offloading (`BlobToolOutputStore` + `read_tool_output`)
+
+`DefaultToolOutputProjector` caps individual tool outputs at **64 KiB / 2,000 lines**, applying UTF-8-safe `head + tail` truncation so huge query results cannot blow out the context window. When `ja.agent.tool-output.offload.enabled=true`, `OffloadingToolOutputProjector` persists oversized outputs to a `ToolOutputStore` (use stateless **`BlobToolOutputStore`** on top of `AttachmentBlobStore` for multi-replica deployments) and exposes **`ReadToolOutputTool`** (`read_tool_output`, marked **`prunable = false`**) so models can page (up to `500` lines) or search literal substrings (up to `200` matches). Mark full-document tools (like `read_skill` or `read_file`) with **`prunable = false`** to opt out of Tier-1 pruning.

@@ -1,27 +1,27 @@
 ---
-title: MCP 扩展（ja-agent-mcp）
+title: MCP 扩展（ja-mcp）
 description: 使用 Streamable HTTP 与 stdio MCP 客户端接入外部工具，包含 McpEndpointPolicy SSRF 防护、DispatchState/OUTCOME_UNKNOWN 映射与会话 LRU+TTL 缓存。
 ---
 
 <!-- @author kongweiguang -->
 
-`ja-agent-mcp` 为 Ja 提供了轻量、生产级的 **Streamable HTTP MCP 客户端**（协议版本 `2025-03-26`）、**`StdioMcpClient` 本地子进程客户端**以及 **`McpExtension` 运行时扩展**，HTTP 与 stdio 共用同一套 `McpProtocolOperations` 组合实现。
+`ja-mcp` 为 Ja 提供了轻量、生产级的 **Streamable HTTP MCP 客户端**（协议版本 `2025-03-26`）、**`StdioMcpClient` 本地子进程客户端**以及 **`McpExtension` 运行时扩展**，HTTP 与 stdio 共用同一套 `McpProtocolOperations` 组合实现。
 
 ## 1. 引入依赖与快速接入
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-agent-mcp</artifactId>
-  <version>0.3.4</version>
+  <artifactId>ja-mcp</artifactId>
+  <version>0.3.5</version>
 </dependency>
 ```
 
 ```java
 import io.github.kongweiguang.ja.agent.AgentRuntime;
 import io.github.kongweiguang.ja.agent.Ja;
-import io.github.kongweiguang.ja.agent.mcp.McpExtension;
-import io.github.kongweiguang.ja.agent.mcp.McpServerConfig;
+import io.github.kongweiguang.ja.mcp.McpExtension;
+import io.github.kongweiguang.ja.mcp.McpServerConfig;
 import java.net.URI;
 
 McpExtension mcp = new McpExtension(
@@ -62,8 +62,8 @@ try (AgentRuntime runtime = Ja.agent()
 ## 4. `StdioMcpClient` 与 `McpExtension.stdio(...)`
 
 ```java
-import io.github.kongweiguang.ja.agent.mcp.McpExtension;
-import io.github.kongweiguang.ja.agent.mcp.McpServerConfig;
+import io.github.kongweiguang.ja.mcp.McpExtension;
+import io.github.kongweiguang.ja.mcp.McpServerConfig;
 import java.util.List;
 
 McpServerConfig stdioCfg = McpServerConfig.stdio("filesystem"); // 生成安全不透明 stdio:<id> URI

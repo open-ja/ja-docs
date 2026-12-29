@@ -1,9 +1,37 @@
 ---
-title: 变更日志与 v0.3.4 升级指南
-description: Ja 0.3.4 变更日志（StdioMcpClient 闭环、共享 AgentRuntime 与动态版本化 RunProfile 解耦、AccessScope 三态权限）及历史升级对照。
+title: 变更日志与 v0.3.5 升级指南
+description: Ja 0.3.5 变更日志（18 工程 4 大正交分层、12 表 JDBC 零 BLOB、S3/Local/K8s/Redis、Phase 11/12 硬化与移除 9 个旧构造）及历史版本对照。
 ---
 
 <!-- @author kongweiguang -->
+
+## [0.3.5] — 2026-12-29（4 层模块重组与 Phase 11 / 12 生产闭环）
+
+### 架构与模块重组（18 个 Reactor 工程 / 17 个子模块）
+- **统一短坐标与正交分层**：所有子模块去掉冗余 `agent-` 前缀，包名与 ArtifactId 严格对齐（`ja-core`、`ja-store-local`、`ja-store-jdbc`、`ja-blob-s3`、`ja-sandbox-core`、`ja-sandbox-docker`、`ja-sandbox-k8s`、`ja-skills`、`ja-skills-jdbc`、`ja-mcp`、`ja-observability`、`ja-redis`、`ja-spring-boot-starter`、`ja-solon-starter`、`ja-testkit`）。
+- **新增 4 大模块**：
+  - **`ja-store-local`**（`LocalStorageBundle`、`JsonlAgentStore`、`LocalFileAttachmentBlobStore`、`LocalFileToolOutputStore`，单个 64 位 SHA-256 哈希目录）；
+  - **`ja-blob-s3`**（`S3AttachmentBlobStore`，兼容 S3/OSS/COS/MinIO，支持 `resolveStorageKey`、`deleteByPrefix`、SHA-256 与 `maxObjectBytes` 校验）；
+  - **`ja-sandbox-k8s`**（`KubernetesSandboxProvider`、`KubernetesSandboxBackend`，基于 Fabric8 + `ManagedSandboxProvider`）；
+  - **`ja-redis`**（`RedisOptions`、`RedisLiveEventChannel` 含 `JedisPubSubBridge` `disconnect()` + `onUnsubscribe` 对账 + `PING` 看门狗、`RedisExecutionAdmission` 含 Redis `TIME` Lua + `EVALSHA`）。
+- **Starter 统一存储配置与类重命名**：移除旧版 `ja.agent.store.*`，统一为 **`ja.storage.mode`**（`auto` | `jdbc` | `local` | `ephemeral`，优先级 `JDBC > LOCAL > EPHEMERAL`）、`ja.storage.local.dir`（`./ja-data`）、`ja.storage.jdbc.auto-install-schema`（`false`），并新增 `ja.agent.redis.*`、`ja.agent.guardrail.*`、`ja.agent.tool-output.offload.*`、`ja.agent.blob.s3.*` 配置组。类重命名：`WorkspaceExtension` → `SandboxExtension`、`LocalWorkspaceProvider` → `LocalSandboxProvider`、`DockerWorkspaceProvider` → `DockerSandboxProvider`、`JaAgentHealthIndicator` → `JaHealthIndicator`、`JaAgentSolonPlugin` → `JaSolonPlugin`。
+
+### Phase 11 & 12 生产硬化与破坏性清理
+- **三层内容与工具守卫**：新增 **`InputGuardrail`** 与 **`OutputGuardrail`**（内置提示词注入、PII 脱敏、长度上限与有界输出重试）。
+- **工具输出卸载与无状态 Blob**：新增无状态 **`BlobToolOutputStore`**、`AttachmentBlobStore.{resolveStorageKey,deleteByPrefix}`、`OffloadingToolOutputProjector` 与内置 **`ReadToolOutputTool`**。
+- **12 表 JDBC 与零 DB BLOB**：`ja-store-jdbc` 扩展至 **12 表**（`ja_schema_version` + 11 业务表），新增 **`ja_run_command`**（`STEER` / `FOLLOW_UP` / `PAUSE` / `RESUME` 执行前排空、事务化拒收与 `FinishRun` 原子校验）、标量列 `estimated_cost_currency`/`estimated_cost_amount` + `idx_ja_run_cost`、`ja_session` + `ja_run` 上的 **`FOR UPDATE SKIP LOCKED`**；附件载荷彻底移出数据库。`ja_skill` 表新增必填 `updated_at_ms BIGINT NOT NULL`。
+- **暂停与外部工具执行**：新增 **`RunState.PAUSED`**、**`SuspensionKind.EXTERNAL_CALL`** 与 **`ToolExecutionTarget.EXTERNAL`**。
+- **韧性与多副本硬化**：`ManagedSandboxProvider` 新增 `destroyOnClose(boolean)` 与原子 `SandboxStateStore.putIfAbsent`/`deleteIfMatches`；`ExecutionAdmission` 新增 `activeLocalRuns()`/`activeLocalTools()`；`AccessScope` 彻底 fail-closed（移除 `fromLegacyAllowlist`）；恢复扫描启用 jitter + shuffle + `SKIP LOCKED`；租约续期改为共享 `SegmentLease` 定时器派发虚拟线程；清理移除 9 个历史遗留构造函数。
+
+### 从 `0.3.4` 升级至 `0.3.5` 对照表
+
+| 变更维度 | `0.3.4` 旧写法 | `0.3.5` 新写法 |
+| --- | --- | --- |
+| 模块坐标 | `ja-agent-*` | 短坐标：`ja-core`、`ja-store-jdbc`、`ja-store-local`、`ja-blob-s3`、`ja-sandbox-core`、`ja-sandbox-docker`、`ja-sandbox-k8s`、`ja-skills`、`ja-skills-jdbc`、`ja-mcp`、`ja-observability`、`ja-redis`、`ja-spring-boot-starter`、`ja-solon-starter`、`ja-testkit` |
+| 扩展与 Starter 包名 | `ja.agent.{store.jdbc,store.local,workspace,mcp,skills,observability,spring,solon,testkit}` | `ja.{store.jdbc,store.local,sandbox,mcp,skills,observability,spring,solon,testkit}` |
+| 沙箱与 Starter 类名 | `WorkspaceExtension` / `LocalWorkspaceProvider` / `DockerWorkspaceProvider` / `JaAgentHealthIndicator` / `JaAgentSolonPlugin` | **`SandboxExtension`** / **`LocalSandboxProvider`** / **`DockerSandboxProvider`** / **`JaHealthIndicator`** / **`JaSolonPlugin`** |
+| Starter 存储 YAML | `ja.agent.store.*` | **`ja.storage.*`**（`mode: auto \| jdbc \| local \| ephemeral`） |
+| JDBC 表结构 | 10 表（含 BLOB） | **`ja_schema_version` + 11 表共 12 表（零 DB BLOB + `ja_run_command`）** |
 
 ## [0.3.4] — 2026-12-24（StdioMcpClient 闭环与动态版本化 RunProfile）
 

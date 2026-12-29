@@ -5,7 +5,7 @@ description: 3 套可直接复制到生产项目的完整配方：退款审批 +
 
 {/* @author kongweiguang */}
 
-本页提供 3 套经过 Ja 0.3.4 API 核验的完整端到端实战配方，覆盖后端微服务中最常见的真实业务组合。
+本页提供 3 套经过 Ja 0.3.5 API 核验的完整端到端实战配方，覆盖后端微服务中最常见的真实业务组合。
 
 ## 配方 1：订单退款审批流 + 守卫 + 强类型结案报告
 
@@ -148,18 +148,18 @@ public class RefundApprovalCookbook {
 **业务场景**：每个租户拥有自己的私有数据库技能（`ja_skill`），运行时通过 `SkillsExtension.scoped(...)` 严格隔离提示词与 `read_skill` 读取权限，并同时接入 37 项 Micrometer 指标与 W3C Trace 传播。
 
 ```java
-import io.github.kongweiguang.ja.agent.observability.JaObservability;
-import io.github.kongweiguang.ja.agent.observability.JaObservabilityOptions;
-import io.github.kongweiguang.ja.agent.observability.ObservabilityMiddleware;
-import io.github.kongweiguang.ja.agent.skills.SkillCatalog;
-import io.github.kongweiguang.ja.agent.skills.SkillScope;
-import io.github.kongweiguang.ja.agent.skills.SkillsExtension;
-import io.github.kongweiguang.ja.agent.skills.jdbc.JdbcSkillSource;
-import io.github.kongweiguang.ja.agent.skills.source.ClasspathSkillSource;
-import io.github.kongweiguang.ja.agent.spring.autoconfigure.AgentRuntimeCustomizer;
+import io.github.kongweiguang.ja.observability.JaObservability;
+import io.github.kongweiguang.ja.observability.JaObservabilityOptions;
+import io.github.kongweiguang.ja.observability.ObservabilityMiddleware;
+import io.github.kongweiguang.ja.skills.SkillCatalog;
+import io.github.kongweiguang.ja.skills.SkillScope;
+import io.github.kongweiguang.ja.skills.SkillsExtension;
+import io.github.kongweiguang.ja.skills.jdbc.JdbcSkillSource;
+import io.github.kongweiguang.ja.skills.source.ClasspathSkillSource;
+import io.github.kongweiguang.ja.spring.autoconfigure.AgentRuntimeCustomizer;
 import io.github.kongweiguang.ja.agent.store.AgentStore;
-import io.github.kongweiguang.ja.agent.store.jdbc.JdbcAgentSchema;
-import io.github.kongweiguang.ja.agent.store.jdbc.JdbcAgentStore;
+import io.github.kongweiguang.ja.store.jdbc.JdbcAgentSchema;
+import io.github.kongweiguang.ja.store.jdbc.JdbcAgentStore;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.concurrent.ConcurrentHashMap;

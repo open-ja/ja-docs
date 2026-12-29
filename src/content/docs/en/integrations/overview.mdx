@@ -1,31 +1,47 @@
 ---
 title: Extensions Overview & SPI
-description: Overview of all 7 optional Ja 0.3.4 extension modules and how to build custom extensions with AgentExtension.
+description: Overview of all optional Ja 0.3.5 modules across storage, sandbox, capabilities, and starters, plus how to build custom AgentExtensions.
 ---
 
 {/* @author kongweiguang */}
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Ja follows a **"microkernel + pluggable edge extensions"** design: `ja-agent-core` never forces databases, MCP, YAML, Docker, Micrometer, or any web framework onto your classpath. All surrounding production capabilities live in **7 standalone modules** under `extensions/`—add only what you need with zero transitive bloat.
+Ja follows a **"microkernel + pluggable edge extensions"** design: `ja-core` never forces databases, object storage, Redis, MCP, YAML, Docker, Kubernetes, Micrometer, or any web framework onto your classpath. Optional production capabilities live in **4 orthogonal layers**—add only what you need with zero transitive bloat.
 
-## 1. The 7 Official Extension Modules
+## 1. Official Extension Modules
+
+### Storage (`storage/`)
 
 | Module (`ArtifactId`) | Root Package | Dependency Boundary | Core Capability & Use Case | Docs |
 | --- | --- | --- | --- | --- |
-| `ja-agent-store-jdbc` | `ja.agent.store.jdbc` | `ja-agent-core`, `ja-ai` | `ja_schema_version` + 10-table transactional `JdbcAgentStore`, `ddlScript(JdbcDialect)` | [JDBC AgentStore](/en/integrations/jdbc-store) |
-| `ja-agent-mcp` | `ja.agent.mcp` | `ja-agent-core`, OkHttp | Streamable HTTP / stdio MCP client, `McpEndpointPolicy`, `DispatchState`, `onSnapshotChanged` | [MCP Extension](/en/integrations/mcp) |
-| `ja-agent-skills` | `ja.agent.skills` | `ja-agent-core`, Jackson YAML | Lazy `SKILL.md` catalog, multi-tenant `SkillScope`, `onSnapshotChanged`, `read_skill` | [Skills & JDBC Skills](/en/integrations/skills) |
-| `ja-agent-skills-jdbc` | `ja.agent.skills.jdbc` | `ja-agent-skills`, JDK `DataSource` | `ja_schema_version` + single-table `ja_skill`, `ddlScript(Dialect)`, read/write-separated `JdbcSkillWriter` | [JDBC Skills](/en/integrations/skills) |
-| `ja-agent-workspace` | `ja.agent.workspace` | `ja-agent-core` (pure JDK) | Minimal 3+1 `Workspace` SPI, `LocalWorkspaceProvider` (`maxScannedEntries=10_000`) | [Workspace Extension](/en/integrations/workspace) |
-| `ja-agent-sandbox-docker` | `ja.agent.sandbox.docker` | `ja-agent-workspace` | Docker CLI sandbox, `DockerSecurityPolicy` (`--cap-drop=ALL`, `network=none`), `OUTCOME_UNKNOWN` mapping | [Docker Sandbox](/en/integrations/docker-sandbox) |
-| `ja-agent-observability` | `ja.agent.observability` | `ja-agent-core`, Micrometer (OTel optional) | **37** low-cardinality metrics, 7 Observations, and `OtelExecutionTraceBridge` | [Observability & Tracing](/en/integrations/observability) |
+| `ja-store-local` | `io.github.kongweiguang.ja.store.local` | `ja-core` | `LocalStorageBundle`: `JsonlAgentStore` + SHA-256 `LocalFileAttachmentBlobStore` + `LocalFileToolOutputStore` | [Storage & Blob Stores](/en/integrations/storage-and-blobs) |
+| `ja-store-jdbc` | `io.github.kongweiguang.ja.store.jdbc` | `ja-core`, `ja-ai` | `ja_schema_version` + 11 transactional tables (incl. `ja_run_command`), zero BLOBs, `FOR UPDATE SKIP LOCKED` | [JDBC AgentStore](/en/integrations/jdbc-store) |
+| `ja-blob-s3` | `io.github.kongweiguang.ja.blob.s3` | `ja-core`, AWS SDK v2 (`UrlConnectionHttpClient`) | `S3AttachmentBlobStore` with `resolveStorageKey`, `deleteByPrefix`, SHA-256 & `maxObjectBytes` verification | [Storage & Blob Stores](/en/integrations/storage-and-blobs) |
+
+### Sandboxes (`sandbox/`)
+
+| Module (`ArtifactId`) | Root Package | Dependency Boundary | Core Capability & Use Case | Docs |
+| --- | --- | --- | --- | --- |
+| `ja-sandbox-core` | `io.github.kongweiguang.ja.sandbox` | `ja-core` (pure JDK) | `SandboxProvider`, `SandboxExtension`, `LocalSandboxProvider`, `ManagedSandboxProvider` (`destroyOnClose`, atomic `SandboxStateStore`) | [Sandbox Extension](/en/integrations/workspace) |
+| `ja-sandbox-docker` | `io.github.kongweiguang.ja.sandbox.docker` | `ja-sandbox-core` | `DockerSandboxProvider` / `DockerSandboxBackend`, `DockerSecurityPolicy` (`--cap-drop=ALL`, `network=none`), `OUTCOME_UNKNOWN` mapping | [Docker Sandbox](/en/integrations/docker-sandbox) |
+| `ja-sandbox-k8s` | `io.github.kongweiguang.ja.sandbox.k8s` | `ja-sandbox-core`, Fabric8 | `KubernetesSandboxProvider` / `KubernetesSandboxBackend`, non-root hardened Pods, `activeDeadlineSeconds` | [Kubernetes Sandbox](/en/integrations/k8s-sandbox) |
+
+### Capabilities (`capabilities/`)
+
+| Module (`ArtifactId`) | Root Package | Dependency Boundary | Core Capability & Use Case | Docs |
+| --- | --- | --- | --- | --- |
+| `ja-mcp` | `io.github.kongweiguang.ja.mcp` | `ja-core`, OkHttp | Streamable HTTP / stdio MCP client, `McpEndpointPolicy`, `DispatchState`, `onSnapshotChanged` | [MCP Extension](/en/integrations/mcp) |
+| `ja-skills` | `io.github.kongweiguang.ja.skills` | `ja-core`, Jackson YAML | Lazy `SKILL.md` catalog, multi-tenant `SkillScope`, `onSnapshotChanged`, `read_skill` | [Skills & JDBC Skills](/en/integrations/skills) |
+| `ja-skills-jdbc` | `io.github.kongweiguang.ja.skills.jdbc` | `ja-skills`, JDK `DataSource` | `ja_schema_version` + single-table `ja_skill` (`updated_at_ms BIGINT NOT NULL`), `ddlScript(Dialect)`, `JdbcSkillWriter` | [JDBC Skills](/en/integrations/skills) |
+| `ja-observability` | `io.github.kongweiguang.ja.observability` | `ja-core`, Micrometer (OTel optional) | **37** low-cardinality metrics, 7 Observations, and `OtelExecutionTraceBridge` | [Observability & Tracing](/en/integrations/observability) |
+| `ja-redis` | `io.github.kongweiguang.ja.redis` | `ja-core`, Jedis | `RedisLiveEventChannel` (Pub/Sub + PING watchdog) & `RedisExecutionAdmission` (Lua `TIME` + `EVALSHA`) | [Redis Cluster](/en/integrations/redis-cluster) |
 
 ### Recommended Bundles by Scenario
 
-- **Lightweight single-node / local tools**: `ja-agent-core` (built-in `JsonlAgentStore`) + `ja-agent-skills` + `ja-agent-workspace`.
-- **Multi-replica enterprise web service**: `ja-agent-spring-boot-starter` (or `ja-agent-solon-starter`) + `ja-agent-store-jdbc` + `ja-agent-observability` + optional `ja-agent-mcp` / `ja-agent-skills-jdbc`.
-- **Code generation & script execution agent**: layer `ja-agent-sandbox-docker` on top to isolate all workspace files and commands inside network-disabled containers.
+- **Lightweight single-node / local tools**: `ja-core` + `ja-store-local` + `ja-skills` + `ja-sandbox-core`.
+- **Multi-replica enterprise web service**: `ja-spring-boot-starter` (or `ja-solon-starter`) + `ja-store-jdbc` + `ja-blob-s3` + `ja-redis` + `ja-observability` + optional `ja-mcp` / `ja-skills-jdbc`.
+- **Code generation & script execution agent**: add `ja-sandbox-docker` (single host) or `ja-sandbox-k8s` (Kubernetes cluster) to isolate workspace files and commands.
 
 ## 2. The `AgentExtension` SPI
 

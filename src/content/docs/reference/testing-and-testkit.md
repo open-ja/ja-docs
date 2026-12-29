@@ -1,19 +1,19 @@
 ---
-title: 确定性测试与 Testkit（ja-agent-testkit）
+title: 确定性测试与 Testkit（ja-testkit）
 description: 使用 ScriptedModelScenario、RecordingTool、ApprovalScenario、ManualClock、FaultInjectingStore 与 StoreContract 编写零凭据确定性测试。
 ---
 
 <!-- @author kongweiguang -->
 
-`ja-agent-testkit` 让你在 **零凭据、零网络、毫秒级耗时** 下确定性验证工具编排、审批恢复、死循环保护、上下文压缩、崩溃故障注入与自定义 `AgentStore` 契约。
+`ja-testkit` 让你在 **零凭据、零网络、毫秒级耗时** 下确定性验证工具编排、审批恢复、死循环保护、上下文压缩、崩溃故障注入与自定义 `AgentStore` 契约。
 
 ## 1. 引入依赖
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-agent-testkit</artifactId>
-  <version>0.3.4</version>
+  <artifactId>ja-testkit</artifactId>
+  <version>0.3.5</version>
   <scope>test</scope>
 </dependency>
 ```

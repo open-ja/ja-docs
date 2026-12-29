@@ -1,19 +1,19 @@
 ---
-title: Observability & Tracing (ja-agent-observability)
+title: Observability & Tracing (ja-observability)
 description: 37 low-cardinality Micrometer metrics (including 7 live operational metrics), 7 gen_ai.* Observations, and OtelExecutionTraceBridge across virtual threads and MCP.
 ---
 
 <!-- @author kongweiguang -->
 
-`ja-agent-observability` turns all 27 `AgentEvent` types and core operational signals into **37 low-cardinality Micrometer metrics** (30 event metrics + 7 live operational metrics), **7 Micrometer `Observation` spans** (with OpenTelemetry `gen_ai.*` semantic conventions), and optional **W3C Trace Context virtual-thread propagation (`OtelExecutionTraceBridge`)**.
+`ja-observability` turns all 27 `AgentEvent` types and core operational signals into **37 low-cardinality Micrometer metrics** (30 event metrics + 7 live operational metrics), **7 Micrometer `Observation` spans** (with OpenTelemetry `gen_ai.*` semantic conventions), and optional **W3C Trace Context virtual-thread propagation (`OtelExecutionTraceBridge`)**.
 
 ## 1. Dependencies & Complete Wiring
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-agent-observability</artifactId>
-  <version>0.3.4</version>
+  <artifactId>ja-observability</artifactId>
+  <version>0.3.5</version>
 </dependency>
 ```
 
@@ -24,9 +24,9 @@ In pure Java mode, wiring only `.middleware(obs)` omits the 7 live lease, recove
 ```java
 import io.github.kongweiguang.ja.agent.AgentRuntime;
 import io.github.kongweiguang.ja.agent.Ja;
-import io.github.kongweiguang.ja.agent.observability.JaObservability;
-import io.github.kongweiguang.ja.agent.observability.JaObservabilityOptions;
-import io.github.kongweiguang.ja.agent.observability.ObservabilityMiddleware;
+import io.github.kongweiguang.ja.observability.JaObservability;
+import io.github.kongweiguang.ja.observability.JaObservabilityOptions;
+import io.github.kongweiguang.ja.observability.ObservabilityMiddleware;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.ObservationRegistry;
 
@@ -41,7 +41,7 @@ AgentRuntime runtime = Ja.agent()
         .build();
 ```
 
-## 2. 7 Live Operational Metrics (New in Ja 0.3.4)
+## 2. 7 Live Operational Metrics
 
 | Metric Name | Type | Description |
 | --- | --- | --- |

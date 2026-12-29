@@ -1,6 +1,6 @@
 ---
 title: Runtime, Dual Loop & Events
-description: Understand Ja 0.3.4's 6-phase RunEngine, dual-queue model, two-phase graceful drain(), CostPolicy, PendingQueuePolicy, and all 27 event types.
+description: Understand Ja 0.3.5's 6-phase RunEngine, dual-queue model, two-phase graceful drain(), CostPolicy, PendingQueuePolicy, and all 27 event types.
 ---
 
 <!-- @author kongweiguang -->
@@ -35,7 +35,7 @@ flowchart TB
 
 ### `RuntimeState` & Two-Phase Graceful `drain()`
 
-Ja 0.3.4 models the runtime lifecycle explicitly via **`RuntimeState`**: `RUNNING` → `DRAINING` → `CLOSING` → `CLOSED`. During Kubernetes rolling deploys, call `runtime.drain(Duration)` first to stop accepting new runs and wait for active segments to converge, then call `close()`:
+Ja 0.3.5 models the runtime lifecycle explicitly via **`RuntimeState`**: `RUNNING` → `DRAINING` → `CLOSING` → `CLOSED`. During Kubernetes rolling deploys, call `runtime.drain(Duration)` first to stop accepting new runs and wait for active segments to converge, then call `close()`:
 
 ```java
 import io.github.kongweiguang.ja.agent.run.DrainResult;
@@ -94,7 +94,8 @@ Both queues support `QueueDrainMode.ONE_AT_A_TIME` (default) and `QueueDrainMode
 | --- | --- | --- |
 | `ACCEPTED` | Active | Durably admitted with initial entries, waiting for worker claim |
 | `RUNNING` | Active | Owned by a node holding an `ExecutionFence` lease |
-| `SUSPENDED` | Blocked | Parked on approval, `ask_user`, or `wait_subtasks`; lease released |
+| `SUSPENDED` | Blocked | Parked on approval, `ask_user`, `wait_subtasks`, or `EXTERNAL_CALL`; lease released |
+| `PAUSED` | Blocked | Explicitly paused at a safe boundary; thread and lease released until resumed |
 | `OUTCOME_UNKNOWN` | Blocked | Contains an ambiguous side-effecting tool call pending reconciliation |
 | `CANCEL_REQUESTED` | Active | Durable cancellation intent accepted (lease keeps renewing) for protocol closure |
 | `COMPLETED` | Terminal | Finished cleanly (text or typed `result.value()` ready) |
@@ -140,7 +141,7 @@ PendingQueuePolicy queuePolicy = PendingQueuePolicy.defaults(); // 64 items, 2 M
 | --- | --- | --- |
 | **Budget & Cost Policy** | `RunBudget` + `CostPolicy` | Caps model/tool calls, tokens, active duration, `deadline`, and `maxCost`; setting `maxCost` promotes `effectiveCostPolicy()` to `REQUIRE_PRICING` and fails fast when pricing is missing |
 | **Loop Guard** | `LoopGuardPolicy` | Window `8`; warns at `3` repeats or `3` consecutive failures via `WarnAndSelfCorrect`, then `Terminate` (exempts `ask_user` / `wait_subtasks`) |
-| **Concurrency Admission** | `ExecutionAdmissionPolicy` | `64` global runs, `16` per tenant, `4` concurrent tools per run, `32` global tools, `10s` acquire timeout (`tryAcquireRun(String)` with ref-counted cleanup) |
+| **Concurrency Admission** | `ExecutionAdmissionPolicy` | `64` global runs, `16` per tenant, `4` concurrent tools per run, `32` global tools, `10s` acquire timeout (`O(1)` node-local `activeLocalRuns()` / `activeLocalTools()` for non-blocking `drain()` and health checks) |
 | **Pending Queue Limit** | `PendingQueuePolicy` | Default `64` items / `2 MiB` |
 
 ### Dynamic Versioned `RunProfile`, `AccessScope` & `ProfileCeiling`
@@ -148,7 +149,7 @@ PendingQueuePolicy queuePolicy = PendingQueuePolicy.defaults(); // 64 items, 2 M
 Ja 0.3.4 decouples shared application-level infrastructure (`AgentRuntime`) from dynamic, immutable agent definitions (`RunProfile`), including a pure-dynamic mode (supply `profileResolver(...)` without requiring a static default model or profile):
 
 - **`RunProfileResolver` & `InMemoryRunProfileRegistry`**: resolves active definitions by `(SessionKey, profileId)` and pinned historical versions by `(version, expectedFingerprint)`. `InMemoryRunProfileRegistry` uses atomic immutable snapshots, enforces immutability per `(scope, profileId, version)`, and records tenant tombstones so revoked tenant profiles never fall back to global entries.
-- **Three-state `AccessScope`**: distinguishes `ALL`, `NONE`, and `ONLY(ids)` (`only(Set.of())` normalizes to `NONE`), eliminating empty-set allowlist privilege escalation.
+- **Three-state fail-closed `AccessScope`**: distinguishes `ALL`, `NONE`, and `ONLY(ids)` (`only(Set.of())` normalizes to `NONE`; legacy `fromLegacyAllowlist` helper removed), eliminating empty-set allowlist privilege escalation.
 - **`ProfileCeiling` & declarative `ApprovalConstraints`**: caps models, tool/MCP `AccessScope`, budgets, `maxTurns`, and approval rules across dynamic profiles. `ApprovalPolicy.tighten(ApprovalConstraints)` only tightens (union `requiredTools`, shortest effective timeout, mandatory runtime `ApprovalArgumentProjector` redaction floor, and canonical SHA-256 `policyRevision`).
 - **Scoped diagnostics**: alongside static `validate()` / `describe()`, call `runtime.validateProfile(sessionKey, profileId)` and `runtime.describeProfile(sessionKey, profileId)`.
 
@@ -161,7 +162,7 @@ Ja 0.3.4 decouples shared application-level infrastructure (`AgentRuntime`) from
 | `.outputContract(OutputContract<?>)` | Empty | Pre-register contract (required for cross-process restart recovery) |
 | `.systemPrompt(String)` / `.promptSection(name, order, content)` | Empty | Base system prompt and ordered prompt sections |
 | `.tool(AgentTool)` / `.toolsFromObject(Object)` | Empty | Register programmatic or `@JaTool` tools |
-| `.extension(AgentExtension)` | Empty | Mount MCP / Skills / Workspace extensions |
+| `.extension(AgentExtension)` | Empty | Mount MCP / Skills / Sandbox extensions |
 | `.middleware(AgentMiddleware)` / `.operationalMetrics(...)` | Empty | Mount middleware and the 7 live operational metrics |
 | `.budget(RunBudget)` / `.loopGuardPolicy(...)` / `.admissionPolicy(...)` | See above | Budget, loop-guard, and admission governance |
 | `.autoRecovery(boolean)` / `.recoveryInterval(Duration)` | `false` / `30s` | Background crash recovery scanner |

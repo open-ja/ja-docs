@@ -1,6 +1,6 @@
 ---
 title: Skills & JDBC Skills
-description: Author valid SKILL.md files from scratch, organize directories, configure priority overrides and multi-tenant SkillScope isolation, and persist skills in ja-agent-skills-jdbc.
+description: Author valid SKILL.md files from scratch, organize directories, configure priority overrides and multi-tenant SkillScope isolation, and persist skills in ja-skills-jdbc.
 ---
 
 <!-- @author kongweiguang -->
@@ -66,13 +66,13 @@ Additional safety limits enforced by `SkillMarkdownParser` and `SkillDocument`:
 - **YAML aliases/anchors forbidden**; max depth `20`, `2,048` tokens, `128` object fields, `256` array elements, `16 KiB` scalar;
 - `FileSystemSkillSource` enforces `toRealPath` containment, `NOFOLLOW_LINKS`, and cycle detection.
 
-## 2. Built-in Sources & Single-Tenant Setup (`ja-agent-skills`)
+## 2. Built-in Sources & Single-Tenant Setup (`ja-skills`)
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-agent-skills</artifactId>
-  <version>0.3.4</version>
+  <artifactId>ja-skills</artifactId>
+  <version>0.3.5</version>
 </dependency>
 ```
 
@@ -85,10 +85,10 @@ Additional safety limits enforced by `SkillMarkdownParser` and `SkillDocument`:
 **Multi-source priority override**: `SkillCatalog` merges sources in **descending `priority` order** (higher wins; ties keep registration order). For example, giving a tenant DB source priority `100` and a built-in classpath source `0` lets tenants override defaults cleanly:
 
 ```java
-import io.github.kongweiguang.ja.agent.skills.SkillCatalog;
-import io.github.kongweiguang.ja.agent.skills.SkillsExtension;
-import io.github.kongweiguang.ja.agent.skills.source.ClasspathSkillSource;
-import io.github.kongweiguang.ja.agent.skills.source.FileSystemSkillSource;
+import io.github.kongweiguang.ja.skills.SkillCatalog;
+import io.github.kongweiguang.ja.skills.SkillsExtension;
+import io.github.kongweiguang.ja.skills.source.ClasspathSkillSource;
+import io.github.kongweiguang.ja.skills.source.FileSystemSkillSource;
 import java.nio.file.Path;
 
 SkillCatalog catalog = new SkillCatalog(
@@ -106,34 +106,34 @@ In multi-tenant SaaS, **never place tenant-private skills in a global static `Pr
 - Each turn resolves the caller tenant's catalog dynamically via `ContextContributor` using `TurnContext.sessionKey()`;
 - `read_skill` re-checks scope via `ToolCallContext.sessionKey()` on every call (returning `null` fails closed).
 
-## 4. JDBC Skill Store (`ja-agent-skills-jdbc`)
+## 4. JDBC Skill Store (`ja-skills-jdbc`)
 
-Completely independent of `ja-agent-store-jdbc`; depends only on `ja-agent-skills` and JDK `javax.sql.DataSource`.
+Completely independent of `ja-store-jdbc`; depends only on `ja-skills` and JDK `javax.sql.DataSource`.
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-agent-skills-jdbc</artifactId>
-  <version>0.3.4</version>
+  <artifactId>ja-skills-jdbc</artifactId>
+  <version>0.3.5</version>
 </dependency>
 ```
 
 ### Schema Version Table & Single Table `ja_skill`
 
-Ja 0.3.4 adds `ja_schema_version` (`component = 'agent-skills'`, `schema_version = 1`) and single table `ja_skill` with composite `PRIMARY KEY (tenant_id, namespace, name)` (MySQL 8.4 enforces `utf8mb4_0900_bin`). Note that **`SkillScope` rejects leading/trailing whitespace and NUL characters**.
+Ja `0.3.5` defines `ja_schema_version` (`component = 'agent-skills'`, `schema_version = 1`) and single table `ja_skill` (with `updated_at_ms BIGINT NOT NULL`) partitioned by composite `PRIMARY KEY (tenant_id, namespace, name)` (MySQL 8.4 enforces `utf8mb4_0900_bin`). Note that **`SkillScope` rejects leading/trailing whitespace and NUL characters**.
 
 ### Complete Read/Write Separation Example (Admin Writer + Multi-Tenant Runtime Reader)
 
 ```java
-import io.github.kongweiguang.ja.agent.skills.SkillCatalog;
-import io.github.kongweiguang.ja.agent.skills.SkillDescriptor;
-import io.github.kongweiguang.ja.agent.skills.SkillDocument;
-import io.github.kongweiguang.ja.agent.skills.SkillScope;
-import io.github.kongweiguang.ja.agent.skills.SkillsExtension;
-import io.github.kongweiguang.ja.agent.skills.jdbc.JdbcSkillSchema;
-import io.github.kongweiguang.ja.agent.skills.jdbc.JdbcSkillSource;
-import io.github.kongweiguang.ja.agent.skills.jdbc.JdbcSkillWriter;
-import io.github.kongweiguang.ja.agent.skills.source.ClasspathSkillSource;
+import io.github.kongweiguang.ja.skills.SkillCatalog;
+import io.github.kongweiguang.ja.skills.SkillDescriptor;
+import io.github.kongweiguang.ja.skills.SkillDocument;
+import io.github.kongweiguang.ja.skills.SkillScope;
+import io.github.kongweiguang.ja.skills.SkillsExtension;
+import io.github.kongweiguang.ja.skills.jdbc.JdbcSkillSchema;
+import io.github.kongweiguang.ja.skills.jdbc.JdbcSkillSource;
+import io.github.kongweiguang.ja.skills.jdbc.JdbcSkillWriter;
+import io.github.kongweiguang.ja.skills.source.ClasspathSkillSource;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;

@@ -1,19 +1,19 @@
 ---
-title: 可观测性与追踪（ja-agent-observability）
+title: 可观测性与追踪（ja-observability）
 description: 37 项低基数 Micrometer 指标（含 7 项实时运维指标）、7 项 gen_ai.* Observation 与跨虚拟线程/MCP 的 OtelExecutionTraceBridge。
 ---
 
 <!-- @author kongweiguang -->
 
-`ja-agent-observability` 将 Ja 运行时的全部 27 种 `AgentEvent` 及核心运维信号自动转换为 **37 项低基数 Micrometer 指标**（30 项事件指标 + 7 项实时运维指标）、**7 项 Micrometer `Observation`（含 OpenTelemetry `gen_ai.*` 语义约定）**，并提供可选的 **W3C Trace Context 虚拟线程传播桥接（`OtelExecutionTraceBridge`）**。
+`ja-observability` 将 Ja 运行时的全部 27 种 `AgentEvent` 及核心运维信号自动转换为 **37 项低基数 Micrometer 指标**（30 项事件指标 + 7 项实时运维指标）、**7 项 Micrometer `Observation`（含 OpenTelemetry `gen_ai.*` 语义约定）**，并提供可选的 **W3C Trace Context 虚拟线程传播桥接（`OtelExecutionTraceBridge`）**。
 
 ## 1. 引入依赖与完整接线
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-agent-observability</artifactId>
-  <version>0.3.4</version>
+  <artifactId>ja-observability</artifactId>
+  <version>0.3.5</version>
 </dependency>
 ```
 
@@ -24,9 +24,9 @@ description: 37 项低基数 Micrometer 指标（含 7 项实时运维指标）�
 ```java
 import io.github.kongweiguang.ja.agent.AgentRuntime;
 import io.github.kongweiguang.ja.agent.Ja;
-import io.github.kongweiguang.ja.agent.observability.JaObservability;
-import io.github.kongweiguang.ja.agent.observability.JaObservabilityOptions;
-import io.github.kongweiguang.ja.agent.observability.ObservabilityMiddleware;
+import io.github.kongweiguang.ja.observability.JaObservability;
+import io.github.kongweiguang.ja.observability.JaObservabilityOptions;
+import io.github.kongweiguang.ja.observability.ObservabilityMiddleware;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.ObservationRegistry;
 
@@ -41,7 +41,7 @@ AgentRuntime runtime = Ja.agent()
         .build();
 ```
 
-## 2. 7 项实时运维指标（Ja 0.3.4 新增）
+## 2. 7 项实时运维指标（Ja 0.3.5 持续内置）
 
 | 指标名 | 类型 | 说明 |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 ---
 title: Architecture & Philosophy
-description: Understand Ja 0.3.4's minimal microkernel philosophy, core object lifecycle, 14-project module layout, and 8 runtime invariants.
+description: Understand Ja 0.3.5's minimal microkernel philosophy, core object lifecycle, 18-project module layout across 4 orthogonal layers, and 8 runtime invariants.
 ---
 
 <!-- @author kongweiguang -->
@@ -16,14 +16,14 @@ Unlike heavy all-in-one platforms, Ja follows **Pi's minimal runtime philosophy*
 | Calling vendor LLM SDKs directly | Fast to start, direct control | Lacks tree sessions, tool batching, approval suspend/resume, crash recovery, budget/loop guards, and unified streaming backpressure |
 | Python / Node Agent frameworks | Broad community examples | Requires running a separate service alongside Java backends with extra deployment, monitoring, and auth sync overhead |
 | Heavy all-in-one AI platforms | Bundled UI / gateway / vector DB | Tightly couples web frameworks, databases, and vendor SDKs—hard to embed in existing multi-tenant microservices |
-| **Ja 0.3.4** | **Pure Java 21 embedded runtime, zero vendor SDK lock-in, transactional persistence, unified HITL suspension, crash recovery, native multi-tenancy** | Focuses on the backend core runtime and standard extensions; no bundled chat UI or vendor ecosystem lock-in |
+| **Ja 0.3.5** | **Pure Java 21 embedded runtime, zero vendor SDK lock-in, transactional persistence, unified HITL suspension, crash recovery, native multi-tenancy** | Focuses on the backend core runtime and standard extensions; no bundled chat UI or vendor ecosystem lock-in |
 
 ## Ideal Use Cases
 
 - **Enterprise business assistants & ticketing**: query orders, call internal RPCs/microservices, pause for human approval before refunds or high-risk changes, and seamlessly resume the same `AgentRun`.
 - **Typed data extraction & workflow nodes**: use `OutputContract<T>` to strictly validate and decode inference results into Java Records inside approval workflows, risk pipelines, or scheduled jobs.
 - **Long-horizon research & multi-step orchestration**: mid-run steering (`SteeringQueue`), queued follow-ups (`FollowUpQueue`), 3-tier progressive context compaction, sub-run delegation (`Sub-run`), and reconnectable SSE streaming.
-- **Code/document analysis & isolated execution**: read/write files inside constrained directories via `ja-agent-workspace`, or run scripts and commands inside network-disabled, least-privilege Docker containers via `ja-agent-sandbox-docker`.
+- **Code/document analysis & isolated execution**: read/write files inside constrained directories via `ja-sandbox-core`, or run scripts and commands inside network-disabled Docker containers (`ja-sandbox-docker`) or hardened non-root Kubernetes Pods (`ja-sandbox-k8s`).
 
 ## Core Mental Model
 
@@ -46,40 +46,48 @@ flowchart LR
 
 ## Module Layout & Repository Map
 
-The root Maven Reactor contains **14 projects** (`ja-parent` + `ja-bom` + **12 library modules**), cleanly split into core, extensions (`extensions/`), and starters (`starters/`):
+The root Maven Reactor contains **18 projects** (`ja-parent` + **17 child modules**), organized into core plus 4 orthogonal layers: `storage/`, `sandbox/`, `capabilities/`, and `starters/`:
 
 ```mermaid
 flowchart TB
-    subgraph Reactor["Ja 0.3.4 Maven Reactor (14 projects / 12 library modules)"]
+    subgraph Reactor["Ja 0.3.5 Maven Reactor (18 projects / 17 child modules)"]
         direction TB
-        Starters["starters/<br/>ja-agent-spring-boot-starter · ja-agent-solon-starter"]
-        CoreMod["Core<br/>ja-agent-core · ja-ai"]
-        ExtMod["extensions/<br/>store-jdbc · mcp · skills · skills-jdbc · workspace · sandbox-docker · observability"]
-        Meta["Support<br/>ja-bom · ja-agent-testkit"]
+        Starters["starters/<br/>ja-spring-boot-starter · ja-solon-starter"]
+        CoreMod["Core<br/>ja-core · ja-ai"]
+        StorageMod["storage/<br/>ja-store-local · ja-store-jdbc · ja-blob-s3"]
+        SandboxMod["sandbox/<br/>ja-sandbox-core · ja-sandbox-docker · ja-sandbox-k8s"]
+        CapMod["capabilities/<br/>ja-skills · ja-skills-jdbc · ja-mcp · ja-observability · ja-redis"]
+        Meta["Support<br/>ja-bom · ja-testkit"]
     end
     Starters --> CoreMod
-    ExtMod --> CoreMod
+    StorageMod --> CoreMod
+    SandboxMod --> CoreMod
+    CapMod --> CoreMod
     Meta -.versions/tests.-> CoreMod
 ```
 
 ### Capability-First Packages (1:1 with ArtifactId)
 
-Ja 0.3.4 preserves DDD dependency inversion, aggregate invariants, and port isolation while dropping mechanical `domain / application / infrastructure` outer shells from public APIs. Each module's root package matches its ArtifactId 1:1:
+Ja `0.3.5` uses concise, orthogonal artifact names and matching root packages:
 
 | Module | Root Package | Core Responsibility |
 | --- | --- | --- |
 | `ja-ai` | `io.github.kongweiguang.ja.ai` | `model` / `json` / `stream` / `error` / `spi` / `http` / `provider` / `media` |
-| `ja-agent-core` | `io.github.kongweiguang.ja.agent` | `Ja`, `AgentRuntime`, `AgentSession`, plus `run` (incl. `QueueDrainMode`) / `session` / `store` / `tool` / `execution` / `suspension` / `context` / `middleware` / `governance` / `profile` / `subrun` / `output` / `extension` / `event` / `delivery` / `trace` |
-| `ja-agent-store-jdbc` | `io.github.kongweiguang.ja.agent.store.jdbc` | `JdbcAgentStore`, `JdbcAgentSchema` (`ja_schema_version` + 10 tables, `ddlScript(JdbcDialect)`) |
-| `ja-agent-mcp` | `io.github.kongweiguang.ja.agent.mcp` | `McpExtension`, `McpClient`, `McpServerConfig`, `McpEndpointPolicy`, `DispatchState`, `transport/*` |
-| `ja-agent-skills` | `io.github.kongweiguang.ja.agent.skills` | `SkillsExtension`, `SkillScope`, `SkillCatalog`, `source/*`, `markdown/*` |
-| `ja-agent-skills-jdbc` | `io.github.kongweiguang.ja.agent.skills.jdbc` | `JdbcSkillSchema` (`ja_schema_version` + `ja_skill`, `ddlScript(Dialect)`), `JdbcSkillSource`, `JdbcSkillWriter` |
-| `ja-agent-workspace` | `io.github.kongweiguang.ja.agent.workspace` | `WorkspaceProvider`, `Workspace`, `WorkspaceExtension`, `local/*`, `file/*`, `command/*`, `tool/*` |
-| `ja-agent-sandbox-docker` | `io.github.kongweiguang.ja.agent.sandbox.docker` | `DockerWorkspaceProvider`, `DockerSandboxOptions`, `DockerSecurityPolicy`, `DockerCommandExecutor` |
-| `ja-agent-observability` | `io.github.kongweiguang.ja.agent.observability` | `JaObservability`, `ObservabilityMiddleware` (37 metrics + 7 Observations), `OtelExecutionTraceBridge` |
-| `ja-agent-spring-boot-starter` | `io.github.kongweiguang.ja.agent.spring` | `autoconfigure/*` (incl. `ModelRouteResolver`, `JaAgentHealthIndicator`), `properties/*`, `web/AgentSseBridge` |
-| `ja-agent-solon-starter` | `io.github.kongweiguang.ja.agent.solon` | `JaAgentSolonPlugin`, `autoconfigure/*` (incl. `ModelRouteResolver`), `properties/*`, `web/AgentSseBridge` |
-| `ja-agent-testkit` | `io.github.kongweiguang.ja.agent.testkit` | `ScriptedModelScenario`, `RecordingTool`, `ApprovalScenario`, `ManualClock`, `FaultInjectingStore`, `StoreContract` |
+| `ja-core` | `io.github.kongweiguang.ja.agent` | `Ja`, `AgentRuntime`, `AgentSession`, plus `run` / `session` / `store` / `tool` / `execution` / `suspension` / `context` / `middleware` / `governance` / `profile` / `subrun` / `output` / `extension` / `event` / `delivery` / `trace` |
+| `ja-store-local` | `io.github.kongweiguang.ja.store.local` | `LocalStorageBundle`, `JsonlAgentStore`, `LocalFileAttachmentBlobStore`, `LocalFileToolOutputStore` |
+| `ja-store-jdbc` | `io.github.kongweiguang.ja.store.jdbc` | `JdbcAgentStore`, `JdbcAgentSchema` (12 tables incl. `ja_run_command`, zero BLOBs, `ddlScript(JdbcDialect)`) |
+| `ja-blob-s3` | `io.github.kongweiguang.ja.blob.s3` | `S3AttachmentBlobStore`, `S3BlobStoreOptions` (`resolveStorageKey`, `deleteByPrefix`, SHA-256 verification) |
+| `ja-sandbox-core` | `io.github.kongweiguang.ja.sandbox` | `SandboxProvider`, `SandboxExtension`, `LocalSandboxProvider`, `ManagedSandboxProvider` (`destroyOnClose`) |
+| `ja-sandbox-docker` | `io.github.kongweiguang.ja.sandbox.docker` | `DockerSandboxProvider`, `DockerSandboxBackend`, `DockerSandboxOptions`, `DockerSecurityPolicy` |
+| `ja-sandbox-k8s` | `io.github.kongweiguang.ja.sandbox.k8s` | `KubernetesSandboxProvider`, `KubernetesSandboxBackend`, `KubernetesSandboxOptions` |
+| `ja-skills` | `io.github.kongweiguang.ja.skills` | `SkillsExtension`, `SkillScope`, `SkillCatalog`, `source/*`, `markdown/*` |
+| `ja-skills-jdbc` | `io.github.kongweiguang.ja.skills.jdbc` | `JdbcSkillSchema` (`ja_schema_version` + `ja_skill` w/ `updated_at_ms`), `JdbcSkillSource`, `JdbcSkillWriter` |
+| `ja-mcp` | `io.github.kongweiguang.ja.mcp` | `McpExtension`, `McpClient`, `McpServerConfig`, `McpEndpointPolicy`, `DispatchState`, `transport/*` |
+| `ja-observability` | `io.github.kongweiguang.ja.observability` | `JaObservability`, `ObservabilityMiddleware` (37 metrics + 7 Observations), `OtelExecutionTraceBridge` |
+| `ja-redis` | `io.github.kongweiguang.ja.redis` | `RedisOptions`, `RedisLiveEventChannel`, `RedisExecutionAdmission` (Lua `TIME` + `EVALSHA`) |
+| `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | `autoconfigure/*` (`ModelRouteResolver`, `JaHealthIndicator`), `properties/*` (`ja.storage.*`), `web/AgentSseBridge` |
+| `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | `JaSolonPlugin`, `autoconfigure/*`, `properties/*` (`ja.storage.*`), `web/AgentSseBridge` |
+| `ja-testkit` | `io.github.kongweiguang.ja.testkit` | `ScriptedModelScenario`, `RecordingTool`, `ApprovalScenario`, `ManualClock`, `FaultInjectingStore`, `StoreContract` |
 
 ## 8 Unbreakable Runtime Invariants
 
@@ -105,4 +113,4 @@ Whether running pure Java, Spring Boot, or Solon—and across Memory, JSONL, or 
 - Build your first agent: [Quickstart](/en/guide/quickstart)
 - Dive into the 6-phase engine & events: [Runtime, Dual Loop & Events](/en/core/runtime-and-loop)
 - Copy 3 production-ready workflows: [End-to-End Cookbook](/en/guide/cookbook)
-- Explore the 7 official extensions: [Extensions Overview & SPI](/en/integrations/overview)
+- Explore the optional extension modules: [Extensions Overview & SPI](/en/integrations/overview)

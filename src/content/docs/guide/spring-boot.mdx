@@ -1,28 +1,28 @@
 ---
 title: Spring Boot 集成
-description: 使用 ja-agent-spring-boot-starter 接入 Spring Boot 3.5，包含 JDBC 自动装配、ModelRouteResolver、拆分式 POST /runs + 可重连 SSE、Actuator 健康检查与完整配置参考。
+description: 使用 ja-spring-boot-starter 接入 Spring Boot 3.5，包含统一 ja.storage.* 配置、JDBC/Local/S3/Redis 自动装配、ModelRouteResolver、拆分式 POST /runs + 可重连 SSE 与 JaHealthIndicator。
 ---
 
 {/* @author kongweiguang */}
 
-`ja-agent-spring-boot-starter` 为 **Spring Boot 3.5**（基线 `3.5.14`）提供开箱即用的自动装配能力，同时严格保持 `ja-ai` 与 `ja-agent-core` 的零 Spring 依赖。
+`ja-spring-boot-starter` 为 **Spring Boot 3.5**（基线 `3.5.14`）提供开箱即用的自动装配能力，同时严格保持 `ja-ai` 与 `ja-core` 的零 Spring 依赖。
 
 引入 Starter 后，你可以：
-- 通过 `application.yml` 中的 `ja.agent.*` 声明模型（含 `temperature`）、存储（`MEMORY` / `JSONL` / `JDBC`）、HTTP 连接池（`http.*`）、有界队列（`pending-queue.*`）、成本策略（`budget.cost-policy`）、压缩、重试、死循环保护、准入限流、审批、子任务、附件和 SSE 参数；
+- 通过 **`ja.storage.*`** 统一配置存储模式（`auto` | `jdbc` | `local` | `ephemeral`，优先级 `JDBC > LOCAL > EPHEMERAL`），通过 `ja.agent.*` 声明模型（含 `temperature`）、Guardrail、工具输出卸载、S3 Blob、Redis 分布式扩展、HTTP 连接池（`http.*`）、有界队列（`pending-queue.*`）、成本策略（`budget.cost-policy`）、压缩、重试、死循环保护、准入限流、审批、子任务、附件和 SSE 参数；
 - 通过 **`ModelRouteResolver`** 自动解析官方协议默认基础地址与凭据，绝不跨源/跨协议静默继承主模型密钥；
 - 在任意 Spring `@Component` / `@Service` 上标注 `@JaTool`，由代理感知扫描器自动注册为工具；
-- 直接声明 `AgentStore`、`AgentExtension`、`AgentMiddleware`、`ToolGuardrail`、`RunProfile` 等 Bean，自动装配进全局共享的 `AgentRuntime`（并自动接入 `OtelExecutionTraceBridge` 与 Actuator `JaAgentHealthIndicator`）；
+- 直接声明 `AgentStore`、`AgentExtension`、`AgentMiddleware`、`ToolGuardrail`、`RunProfile` 等 Bean，自动装配进全局共享的 `AgentRuntime`（并自动接入 `OtelExecutionTraceBridge` 与 Actuator `JaHealthIndicator`）；
 - 在 Spring MVC 控制器中注入 `AgentSseBridge`，暴露支持三段式 `Last-Event-ID` 断线续传且**断线不取消后台运行**的 SSE 端点。
 
 ## 1. 引入依赖
 
 ```xml
 <dependencies>
-  <!-- Ja Spring Boot Starter（自动引入 ja-ai 与 ja-agent-core） -->
+  <!-- Ja Spring Boot Starter（自动引入 ja-ai 与 ja-core） -->
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
-    <artifactId>ja-agent-spring-boot-starter</artifactId>
-    <version>0.3.4</version>
+    <artifactId>ja-spring-boot-starter</artifactId>
+    <version>0.3.5</version>
   </dependency>
 
   <!-- 如需暴露 SSE 端点，引入 Spring Web MVC -->
@@ -31,11 +31,11 @@ description: 使用 ja-agent-spring-boot-starter 接入 Spring Boot 3.5，包含
     <artifactId>spring-boot-starter-web</artifactId>
   </dependency>
 
-  <!-- 可选：生产多节点 JDBC 持久化（配合 ja.agent.store.type: jdbc） -->
+  <!-- 可选：生产多节点 JDBC 持久化（配合 ja.storage.mode: jdbc） -->
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
-    <artifactId>ja-agent-store-jdbc</artifactId>
-    <version>0.3.4</version>
+    <artifactId>ja-store-jdbc</artifactId>
+    <version>0.3.5</version>
   </dependency>
 </dependencies>
 ```
@@ -44,6 +44,12 @@ description: 使用 ja-agent-spring-boot-starter 接入 Spring Boot 3.5，包含
 
 ```yaml
 ja:
+  storage:
+    mode: jdbc # auto (默认，JDBC > LOCAL > EPHEMERAL) | jdbc | local | ephemeral
+    local:
+      dir: ./ja-data
+    jdbc:
+      auto-install-schema: false # 生产默认仅校验 Schema，建议由 Flyway/Liquibase 显式建表
   agent:
     enabled: true
     system-prompt: "你是一个严谨的后端业务助手。"
@@ -57,10 +63,28 @@ ja:
       temperature: 0.2
       thinking-level: OFF
       max-tokens: 4096
-    store:
-      type: jdbc                 # MEMORY (默认) | JSONL | JDBC (需 ja-agent-store-jdbc + DataSource)
-      auto-install-schema: false # 生产默认仅校验 Schema，建议由 Flyway/Liquibase 显式建表
-    # auto-recovery 为三态 Boolean：省略/null 时 JDBC 默认为 true，MEMORY/JSONL 默认为 false
+    # auto-recovery 为三态 Boolean：省略/null 时 JDBC 默认为 true，其余为 false
+    guardrail:
+      enabled: false
+      prompt-injection-enabled: true
+      prompt-injection-mode: BLOCK
+      pii-redaction-enabled: true
+      max-output-guard-retries: 2
+    tool-output:
+      offload:
+        enabled: false
+    blob:
+      s3:
+        enabled: false
+        # bucket: my-ja-bucket
+        # prefix: ja-attachments
+        # region: us-east-1
+    redis:
+      enabled: false
+      # uri: ${JA_REDIS_URI}
+      # key-prefix: ja
+      # live-events-enabled: true
+      # admission-enabled: true
     http:
       connect-timeout: 10s
       read-timeout: 120s
@@ -88,7 +112,7 @@ ja:
 ```
 
 :::tip[关于 `ModelRouteResolver`、`base-url` 与默认 `credential-id`]
-Ja 0.3.4 中 `ja.agent.model.provider` 默认为 **`null`**（由 `api` 推断），`ja.agent.model.credential-id` 默认为 **`null`**。**`provider` 只是可观测性标签，绝不会选择厂商端点或切换协议**——`provider: deepseek` 并不代表请求会发往 DeepSeek。
+Ja 0.3.5 中 `ja.agent.model.provider` 默认为 **`null`**（由 `api` 推断），`ja.agent.model.credential-id` 默认为 **`null`**。**`provider` 只是可观测性标签，绝不会选择厂商端点或切换协议**——`provider: deepseek` 并不代表请求会发往 DeepSeek。
 
 **接入第三方厂商（如 DeepSeek）时必须显式配置 `base-url`**（例如 `https://api.deepseek.com/v1`）。如果只写 `provider: deepseek` + `credential-id: DEEPSEEK_API_KEY` 却省略 `base-url`，请求仍会发往官方默认端点并失败。旧的 `endpoint` 类模型属性已废弃，启动时会快速失败，请统一改用 `base-url`。
 
@@ -132,7 +156,7 @@ import io.github.kongweiguang.ja.agent.run.AgentRun;
 import io.github.kongweiguang.ja.agent.run.RunKey;
 import io.github.kongweiguang.ja.agent.run.RunRequest;
 import io.github.kongweiguang.ja.agent.session.SessionKey;
-import io.github.kongweiguang.ja.agent.spring.web.AgentSseBridge;
+import io.github.kongweiguang.ja.spring.web.AgentSseBridge;
 import java.time.Duration;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -199,10 +223,10 @@ public class RunController {
 
 Starter 通过自动配置类完成装配（全部受 `ja.agent.enabled=true` 控制）：
 
-1. **`JaAgentObservabilityAutoConfiguration`**：当 classpath 存在 `ja-agent-observability` 与 `MeterRegistry` Bean 且 `ja.agent.observability.enabled=true` 时，自动装配 `ObservabilityMiddleware`、绑定 `operationalMetrics(observability.metrics())`，并在存在 `opentelemetry-api` 时自动装配 `OtelExecutionTraceBridge`。
-2. **`JaAgentAutoConfiguration`**：按需注册默认 Bean（均带 `@ConditionalOnMissingBean`），支持通过 `ja.agent.store.type=jdbc` 直接装配 `JdbcAgentStore`，并自动收集宿主容器中的所有扩展 Bean。
-3. **`JaAgentWebAutoConfiguration`**：当 classpath 存在 Spring MVC `SseEmitter` 与 `EventDelivery` 时，自动装配 `AgentSseBridge`。
-4. **`JaAgentHealthIndicator`**：当引入 Spring Boot Actuator 时，自动注册健康检查指标，反映 `RuntimeState`（`RUNNING` / `DRAINING` / `CLOSING` / `CLOSED`）与运行状态，便于 K8s `readinessProbe` 在两阶段排空期间摘除流量。
+1. **`JaObservabilityAutoConfiguration`**：当 classpath 存在 `ja-observability` 与 `MeterRegistry` Bean 且 `ja.agent.observability.enabled=true` 时，自动装配 `ObservabilityMiddleware`、绑定 `operationalMetrics(observability.metrics())`，并在存在 `opentelemetry-api` 时自动装配 `OtelExecutionTraceBridge`。
+2. **`JaAutoConfiguration` / `JaJdbcStoreAutoConfiguration` / `JaLocalStoreAutoConfiguration` / `JaS3BlobAutoConfiguration` / `JaRedisAutoConfiguration`**：按需注册默认 Bean（均带 `@ConditionalOnMissingBean`），按 `ja.storage.mode`（`JDBC > LOCAL > EPHEMERAL`）自动装配持久化后端，并按需接入 S3 对象存储与 Redis 分布式扩展。
+3. **`JaWebAutoConfiguration`**：当 classpath 存在 Spring MVC `SseEmitter` 与 `EventDelivery` 时，自动装配 `AgentSseBridge`。
+4. **`JaHealthIndicator`**：当引入 Spring Boot Actuator 时，自动注册健康检查指标，反映 `RuntimeState`（`RUNNING` / `DRAINING` / `CLOSING` / `CLOSED`）、本地活跃负载（`activeLocalRuns` / `activeLocalTools`）与可选 JDBC Schema 探针。
 
 ### 宿主声明即可自动接入的 Bean
 
@@ -212,7 +236,7 @@ Starter 通过自动配置类完成装配（全部受 `ja.agent.enabled=true` �
 | `CredentialResolver` / `RetryPolicy` / `HttpTransport` / `ProviderRegistry` | 单 Bean 覆盖 | 自定义凭据中心（Vault/KMS）、重试或网络代理 |
 | `ModelProvider` | 多 Bean 排序收集 | 追加或覆盖内置模型协议适配器 |
 | `AgentTool` / `@JaTool` Bean | 多 Bean 排序收集 | 注册编程式或注解式工具 |
-| `AgentExtension` | 多 Bean 排序收集 | 挂载 `McpExtension`、`SkillsExtension`、`WorkspaceExtension` 等 |
+| `AgentExtension` | 多 Bean 排序收集 | 挂载 `McpExtension`、`SkillsExtension`、`SandboxExtension` 等 |
 | `AgentMiddleware` | 多 Bean 排序收集 | 挂载拦截中间件（含自动装配的 `ObservabilityMiddleware`） |
 | `ToolGuardrail` | 多 Bean 排序收集 | 挂载全局工具安全守卫 |
 | `ContextContributor` / `PromptSection` | 多 Bean 排序收集 | 注入动态上下文或静态提示词分段 |
@@ -253,9 +277,9 @@ Starter 通过自动配置类完成装配（全部受 `ja.agent.enabled=true` �
 | `ja.agent.model.temperature` | `Double` | `null` | 采样温度覆盖（随 `RunProfileSnapshot` 持久化） |
 | `ja.agent.model.thinking-level` | `ThinkingLevel` | `OFF` | 推理思考深度（`OFF` / `MINIMAL` / `LOW` / `MEDIUM` / `HIGH`） |
 | `ja.agent.model.max-tokens` | `Integer` | `null` | 最大输出 Token |
-| `ja.agent.store.type` | `StoreType` | `MEMORY` | 存储类型：`MEMORY` / `JSONL` / **`JDBC`** |
-| `ja.agent.store.directory` | `String` | `${java.io.tmpdir}/ja-agent-sessions` | `JSONL` 模式落盘目录 |
-| `ja.agent.store.auto-install-schema` | `boolean` | **`false`** | `JDBC` 模式下是否在启动时自动建表（生产建议 `false` 只做校验） |
+| `ja.storage.mode` | `Mode` | `AUTO` | 存储模式：`AUTO`（`JDBC > LOCAL > EPHEMERAL`）/ `JDBC` / `LOCAL` / `EPHEMERAL` |
+| `ja.storage.local.dir` | `String` | `./ja-data` | `LOCAL` 模式下 `LocalStorageBundle` 根目录 |
+| `ja.storage.jdbc.auto-install-schema` | `boolean` | **`false`** | `JDBC` 模式下是否在启动时自动建表（生产建议 `false` 只做校验） |
 | `ja.agent.http.*` | `OkHttpTransportOptions` | `10s / 120s / 30s / null / 128 / 64 / 16 / 5m` | `connect-timeout` / `read-timeout` / `write-timeout` / `call-timeout` / `max-requests` / `max-requests-per-host` / `max-idle-connections` / `keep-alive-duration` |
 | `ja.agent.retry.*` | — | `max-attempts=3`, `initial-delay=300ms`, `max-delay=10s` | 指数退避重试（尊重 `Retry-After` 与剩余期限） |
 

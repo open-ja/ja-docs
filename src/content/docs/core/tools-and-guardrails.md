@@ -273,7 +273,7 @@ var flatSearchTool = Tools.define(
 3. **自定义 `AgentTool` SPI**：当你需要定制 `origin()` 或把外部环境/策略摘要纳入 `environmentFingerprint()`（审批挂起后防环境漂移）时直接实现 `AgentTool` 接口即可。
 
 :::tip[不要用工具名前缀猜来源：使用密封接口 `ToolOrigin`]
-Ja 0.3.4 为每个工具提供强类型密封接口 **`ToolOrigin`**（通过 `AgentTool.origin()` 获取）：
+Ja 0.3.5 为每个工具提供强类型密封接口 **`ToolOrigin`**（通过 `AgentTool.origin()` 获取）：
 - `ToolOrigin.Local`：宿主 JVM 内的 `@JaTool` 或 `Tools.define` 本地工具；
 - `ToolOrigin.Extension`：由 `AgentExtension`（如 Skills、Workspace）注册的扩展工具；
 - `ToolOrigin.Mcp`：由 `McpExtension` 桥接的远端 MCP 工具。
@@ -295,9 +295,12 @@ Ja 0.3.4 为每个工具提供强类型密封接口 **`ToolOrigin`**（通过 `A
 
 ---
 
-## 2. 安全守卫（`ToolGuardrail`）
+## 2. 三层安全守卫：`InputGuardrail`、`OutputGuardrail` 与 `ToolGuardrail`
 
-`ToolGuardrail` 在 `PREPARE_TOOLS` 阶段执行，返回 5 种密封 **`GuardrailDecision`**：
+Ja 提供输入、输出与工具三道独立守卫边界：
+- **`InputGuardrail`**：位于 `io.github.kongweiguang.ja.agent.middleware`，在用户消息进入模型上下文前执行拦截、改写或拒收（内置 `PromptInjectionGuardrail`、`PiiRedactionGuardrail`、`ContentLengthGuardrail`）；
+- **`OutputGuardrail`**：在助手消息落盘前执行校验、脱敏或有界重试（默认最多重试 `2` 次，可通过 `ja.agent.guardrail.max-output-guard-retries` 调整）；
+- **`ToolGuardrail`**：在 `PREPARE_TOOLS` 阶段执行，返回 5 种密封 **`GuardrailDecision`**：
 
 | 变体 | 构造签名 | 效果 |
 | --- | --- | --- |
@@ -394,6 +397,10 @@ ContextContributor tenantFacts = (turnContext, cancellation) -> {
 
 ---
 
-## 4. 大输出头尾裁剪保护
+## 4. 大输出头尾裁剪、卸载与 `ReadToolOutputTool`
 
-`DefaultToolOutputProjector` 默认将单工具输出限制在 **64 KiB / 2,000 行**，超限时执行 UTF-8 安全的 `head + tail` 保留，防止单次大查询直接撑爆上下文窗口。如果某个工具的输出是用户明确请求的完整文档（例如 `read_skill`、`read_file`），请标记 **`prunable = false`** 以豁免 Tier-1 裁剪。
+`DefaultToolOutputProjector` 默认将单工具输出限制在 **64 KiB / 2,000 行**，超限时执行 UTF-8 安全的 `head + tail` 保留，防止单次大查询直接撑爆上下文窗口。开启 **`OffloadingToolOutputProjector`**（Starter 中配置 `ja.agent.tool-output.offload.enabled: true`）后，完整输出会被卸载至 `ToolOutputStore`（如 `LocalFileToolOutputStore` 或无状态 **`BlobToolOutputStore`**），模型可通过内置 **`ReadToolOutputTool`**（`read_tool_output`）按页读取或字面检索。
+
+如果某个工具的输出是用户明确请求的完整文档（例如 `read_skill`、`read_file`），请标记 **`prunable = false`** 以豁免 Tier-1 裁剪。
+
+此外，工具可通过 **`ToolExecutionTarget.EXTERNAL`**（默认 `HOST`）声明在客户端或远端 Worker 执行，此时引擎不会在宿主 JVM 调用它，而是挂起为 `SuspensionKind.EXTERNAL_CALL` 等待外部提交结果。

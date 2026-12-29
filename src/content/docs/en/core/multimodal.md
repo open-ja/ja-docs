@@ -5,7 +5,7 @@ description: Native image, PDF, and text document inputs with MIME + magic-byte 
 
 <!-- @author kongweiguang -->
 
-`ja-ai` and `ja-agent-core` support **image, PDF, and text document** inputs natively, unifying MIME + magic-byte validation, byte/count budgets, tenant-isolated binary persistence, and post-compaction detachment.
+`ja-ai` and `ja-core` support **image, PDF, and text document** inputs natively, unifying MIME + magic-byte validation, byte/count budgets, tenant-isolated binary persistence, and post-compaction detachment.
 
 ## 1. Supported Content Blocks
 
@@ -42,4 +42,4 @@ Effective limits are `AttachmentLimits.intersect(runtimeLimits, modelCapabilitie
 
 ## 3. Metadata / Binary Separation
 
-Session entries (`ja_entry`) store only lightweight `AttachmentRef` metadata, while binary payloads live in `ja_attachment` (`ON DELETE CASCADE` + 64-hex SHA-256 verification). Once historical messages are compacted by a `COMPACTION` entry, old attachments automatically drop out of `effectiveHistory` preflight checks.
+Session entries (`ja_entry`) store only lightweight `AttachmentRef` metadata, while `ja_attachment` stores metadata and `storage_key` (**zero database BLOBs**). Binary payloads live in **`AttachmentBlobStore`** (`LocalFileAttachmentBlobStore` under a single 64-char SHA-256 hash dir or `S3AttachmentBlobStore` via `ja-blob-s3`, verified by 64-hex SHA-256 and `maxObjectBytes`; see [Storage & Blob Stores](/en/integrations/storage-and-blobs)). Once historical messages are compacted by a `COMPACTION` entry, old attachments automatically drop out of `effectiveHistory` preflight checks.

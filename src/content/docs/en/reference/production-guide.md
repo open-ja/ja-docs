@@ -1,11 +1,11 @@
 ---
 title: Production Guide & Checklist
-description: Multi-replica deployment topology for Ja 0.3.4, two-phase drain() graceful shutdown, Nginx SSE config, 6-area launch checklist, and core alert rules.
+description: Multi-replica deployment topology for Ja 0.3.5, two-phase drain() graceful shutdown, Nginx SSE config, 6-area launch checklist, and core alert rules.
 ---
 
 <!-- @author kongweiguang -->
 
-Running Ja 0.3.4 in high-concurrency, multi-tenant, multi-replica production comes down to six pillars: **identity isolation, transactional persistence, SSE proxy config, crash recovery, sandbox boundaries, and metrics alerting**.
+Running Ja 0.3.5 in high-concurrency, multi-tenant, multi-replica production comes down to six pillars: **identity isolation, transactional persistence, SSE proxy config, crash recovery, sandbox boundaries, and metrics alerting**.
 
 ## 1. Recommended Production Topology
 
@@ -14,14 +14,18 @@ flowchart TB
     Client["Browser / Mobile / Service<br/>POST /runs (operationKey) · GET /runs/{id}/events (Last-Event-ID)"]
     GW["API Gateway / Nginx / ALB<br/>proxy_buffering off · timeout >= 10m · pass Last-Event-ID"]
     subgraph K8s["Stateless Java 21 Cluster (Pod 1 .. Pod N)"]
-        P1["Pod 1: Singleton AgentRuntime + Actuator JaAgentHealthIndicator"]
+        P1["Pod 1: Singleton AgentRuntime + Actuator JaHealthIndicator"]
         P2["Pod 2: Singleton AgentRuntime + autoRecovery=true"]
     end
-    DB[("Shared JdbcAgentStore<br/>PostgreSQL 16 / MySQL 8.4 (utf8mb4_0900_bin)")]
+    DB[("Shared JdbcAgentStore (12 tables, zero BLOBs)<br/>PostgreSQL 16 / MySQL 8.4 (utf8mb4_0900_bin)")]
+    Blob[("S3 / MinIO / OSS<br/>(ja-blob-s3)")]
+    Redis[("Redis<br/>(ja-redis: Pub/Sub + Lua Admission)")]
     Prom["Prometheus / Grafana<br/>Scrape 37 low-cardinality Micrometer metrics"]
 
     Client --> GW --> P1 & P2
     P1 & P2 --> DB
+    P1 & P2 --> Blob
+    P1 & P2 --> Redis
     P1 & P2 -. /metrics .-> Prom
 ```
 
@@ -29,7 +33,7 @@ flowchart TB
 
 ### Runtime & Graceful Shutdown
 - [ ] **Singleton `AgentRuntime`**: set an explicit `instanceId` (e.g. Pod name) and sensible `shutdownTimeout` (`15s`).
-- [ ] **Two-phase graceful drain**: on `SIGTERM`, call `runtime.drain(Duration)` first (state moves to `DRAINING`, Actuator `JaAgentHealthIndicator` pulls the pod from K8s readiness), then close.
+- [ ] **Two-phase graceful drain**: on `SIGTERM`, call `runtime.drain(Duration)` first (state moves to `DRAINING`, Actuator `JaHealthIndicator` pulls the pod from K8s readiness; `activeLocalRuns()` / `activeLocalTools()` stay `O(1)` non-blocking even with Redis), then close.
 - [ ] **Compiler flag `-parameters`**: verify CI builds pass `-parameters`.
 
 ### Security & Multi-Tenant Isolation
@@ -37,13 +41,16 @@ flowchart TB
 - [ ] **Zero plaintext secrets**: put only `credentialId` in `ModelRef`; never commit API keys.
 - [ ] **High-risk tools**: enforce `requiresApproval = true` and `ReplayPolicy.NEVER`.
 - [ ] **Multi-tenant Skills**: use `SkillsExtension.scoped(...)`.
-- [ ] **Untrusted code execution**: use `ja-agent-sandbox-docker` (keep `DockerSecurityPolicy` defaults: `network=none`, `--cap-drop=ALL`).
+- [ ] **Untrusted code execution**: use `ja-sandbox-docker` (single host, `network=none`, `--cap-drop=ALL`) or `ja-sandbox-k8s` (hardened non-root Kubernetes Pods with `activeDeadlineSeconds`).
+- [ ] **Content safety**: consider enabling `ja.agent.guardrail.*` (`InputGuardrail` / `OutputGuardrail` prompt-injection blocking & PII redaction).
 
 ### Storage, Idempotency & Recovery
-- [ ] **Enable `ja.agent.store.type: jdbc` with `auto-install-schema: false`** (apply `JdbcAgentSchema.ddlScript(JdbcDialect)` via Flyway/Liquibase).
+- [ ] **Enable `ja.storage.mode: jdbc` with `ja.storage.jdbc.auto-install-schema: false`** (apply `JdbcAgentSchema.ddlScript(JdbcDialect)` via Flyway/Liquibase; 12 tables, zero BLOBs).
+- [ ] **Configure external blob storage (`ja-blob-s3`)** and stateless `BlobToolOutputStore` for multi-replica multimodal attachments and large tool outputs.
+- [ ] **Enable `ja-redis` (`ja.agent.redis.enabled: true`)** for cross-node live event fan-out and clock-skew-safe distributed execution admission.
 - [ ] **Split `POST /runs` and `GET /runs/{runId}/events`**; clients reuse `operationKey`, and on **`C0409`** reconcile by original key—never rotate it.
 - [ ] **Distinguish `CANCEL_REQUESTED` from `CANCELLED`** (inspect `CancelResult`).
-- [ ] **Confirm `autoRecovery` is enabled** (defaults to `true` for JDBC) and establish an `OUTCOME_UNKNOWN` operator SOP.
+- [ ] **Confirm `autoRecovery` is enabled** (defaults to `true` for JDBC; uses `FOR UPDATE SKIP LOCKED` + jittered backoff + shuffling) and establish an `OUTCOME_UNKNOWN` operator SOP.
 
 ### Nginx / Gateway SSE Configuration
 

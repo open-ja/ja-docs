@@ -1,6 +1,6 @@
 ---
 title: Skills 与 JDBC 技能库
-description: 从零编写规范的 SKILL.md、组织目录、配置多租户 SkillScope 隔离与优先级覆盖，以及使用 ja-agent-skills-jdbc 单表数据库技能库。
+description: 从零编写规范的 SKILL.md、组织目录、配置多租户 SkillScope 隔离与优先级覆盖，以及使用 ja-skills-jdbc 单表数据库技能库。
 ---
 
 <!-- @author kongweiguang -->
@@ -66,13 +66,13 @@ disable-model-invocation: false
 - **禁止 YAML alias/anchor**；YAML 深度上限 `20`、token 上限 `2,048`、单对象最多 `128` 字段、单数组最多 `256` 元素、单标量最多 `16 KiB`；
 - `FileSystemSkillSource` 启用 `toRealPath` 防目录逃逸、`NOFOLLOW_LINKS` 防符号链接越权与环路检测。
 
-## 2. 三大内置源与单租户挂载（`ja-agent-skills`）
+## 2. 三大内置源与单租户挂载（`ja-skills`）
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-agent-skills</artifactId>
-  <version>0.3.4</version>
+  <artifactId>ja-skills</artifactId>
+  <version>0.3.5</version>
 </dependency>
 ```
 
@@ -85,10 +85,10 @@ disable-model-invocation: false
 **多源优先级覆盖**：`SkillCatalog` 按 **`priority` 降序**合并（数值越大优先级越高；同值按注册顺序先注册先赢）。例如把租户 DB 源设为 `100`、内置 Classpath 源设为 `0`，同名技能会优先使用租户定制版本：
 
 ```java
-import io.github.kongweiguang.ja.agent.skills.SkillCatalog;
-import io.github.kongweiguang.ja.agent.skills.SkillsExtension;
-import io.github.kongweiguang.ja.agent.skills.source.ClasspathSkillSource;
-import io.github.kongweiguang.ja.agent.skills.source.FileSystemSkillSource;
+import io.github.kongweiguang.ja.skills.SkillCatalog;
+import io.github.kongweiguang.ja.skills.SkillsExtension;
+import io.github.kongweiguang.ja.skills.source.ClasspathSkillSource;
+import io.github.kongweiguang.ja.skills.source.FileSystemSkillSource;
 import java.nio.file.Path;
 
 SkillCatalog catalog = new SkillCatalog(
@@ -106,34 +106,34 @@ skills.onSnapshotChanged(() -> System.out.println("Skills 快照已刷新"));
 - 每轮推理通过 `ContextContributor` 按 `TurnContext.sessionKey()` 动态解析当前租户专属目录；
 - `read_skill` 执行时再次按 `ToolCallContext.sessionKey()` 复核权限（解析器返回 `null` 即 fail-closed 抛异常拒绝）。
 
-## 4. JDBC 技能库（`ja-agent-skills-jdbc`）
+## 4. JDBC 技能库（`ja-skills-jdbc`）
 
-完全独立于 `ja-agent-store-jdbc`，仅依赖 `ja-agent-skills` 与 JDK `javax.sql.DataSource`。
+完全独立于 `ja-store-jdbc`，仅依赖 `ja-skills` 与 JDK `javax.sql.DataSource`。
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-agent-skills-jdbc</artifactId>
-  <version>0.3.4</version>
+  <artifactId>ja-skills-jdbc</artifactId>
+  <version>0.3.5</version>
 </dependency>
 ```
 
 ### Schema 版本表与单表 `ja_skill`
 
-Ja 0.3.4 新增 `ja_schema_version`（`component = 'agent-skills'`，`schema_version = 1`）与单表 `ja_skill`（复合主键 `(tenant_id, namespace, name)`，MySQL 8.4 强制 `utf8mb4_0900_bin`）。注意 **`SkillScope` 的 `tenantId` / `namespace` 严禁包含首尾空白或 NUL 字符**。
+Ja 0.3.5 新增 `ja_schema_version`（`component = 'agent-skills'`，`schema_version = 1`）与单表 `ja_skill`（复合主键 `(tenant_id, namespace, name)`，包含必填列 `updated_at_ms BIGINT NOT NULL`；MySQL 8.4 强制 `utf8mb4_0900_bin`）。注意 **`SkillScope` 的 `tenantId` / `namespace` 严禁包含首尾空白或 NUL 字符**。
 
 ### 完整读写分离示例（管理端写入 + 运行时多租户读取）
 
 ```java
-import io.github.kongweiguang.ja.agent.skills.SkillCatalog;
-import io.github.kongweiguang.ja.agent.skills.SkillDescriptor;
-import io.github.kongweiguang.ja.agent.skills.SkillDocument;
-import io.github.kongweiguang.ja.agent.skills.SkillScope;
-import io.github.kongweiguang.ja.agent.skills.SkillsExtension;
-import io.github.kongweiguang.ja.agent.skills.jdbc.JdbcSkillSchema;
-import io.github.kongweiguang.ja.agent.skills.jdbc.JdbcSkillSource;
-import io.github.kongweiguang.ja.agent.skills.jdbc.JdbcSkillWriter;
-import io.github.kongweiguang.ja.agent.skills.source.ClasspathSkillSource;
+import io.github.kongweiguang.ja.skills.SkillCatalog;
+import io.github.kongweiguang.ja.skills.SkillDescriptor;
+import io.github.kongweiguang.ja.skills.SkillDocument;
+import io.github.kongweiguang.ja.skills.SkillScope;
+import io.github.kongweiguang.ja.skills.SkillsExtension;
+import io.github.kongweiguang.ja.skills.jdbc.JdbcSkillSchema;
+import io.github.kongweiguang.ja.skills.jdbc.JdbcSkillSource;
+import io.github.kongweiguang.ja.skills.jdbc.JdbcSkillWriter;
+import io.github.kongweiguang.ja.skills.source.ClasspathSkillSource;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;

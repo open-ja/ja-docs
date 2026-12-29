@@ -1,15 +1,48 @@
 ---
-title: Changelog & v0.3.4 Migration
-description: Ja 0.3.4 changelog (StdioMcpClient closure, shared AgentRuntime with dynamic versioned RunProfile, 3-state AccessScope) and prior upgrade guides.
+title: Changelog & v0.3.5 Migration
+description: Ja 0.3.5 changelog (4-layer modules, 12-table zero-BLOB JDBC schema, ja-store-local, ja-blob-s3, ja-sandbox-k8s, ja-redis, Phase 11–12 hardening, removed 9 legacy ctors) and prior release notes.
 ---
 
-<!-- @author kongweiguang -->
+{/* @author kongweiguang */}
+
+## [0.3.5] — 2026-12-29 (Orthogonal 4-Layer Architecture, Storage/Sandbox/Redis & Phase 11–12 Hardening)
+
+### Added
+- **4 orthogonal layers (18 Maven reactor projects / 17 child modules)** under `io.github.kongweiguang`:
+  - **Storage (`storage/`)**: **`ja-store-local`** (`LocalStorageBundle`, `JsonlAgentStore`, `LocalFileAttachmentBlobStore`, `LocalFileToolOutputStore` with single 64-char SHA-256 hash dir), **`ja-store-jdbc`** (**12 tables** = `ja_schema_version` + 11 store tables incl. `ja_run_command`, scalar `estimated_cost_currency`/`estimated_cost_amount` + `idx_ja_run_cost`, zero DB BLOBs, `FOR UPDATE SKIP LOCKED` on `ja_session` and `ja_run`), and **`ja-blob-s3`** (`S3AttachmentBlobStore` with `resolveStorageKey`, `deleteByPrefix`, SHA-256 & `maxObjectBytes` verification).
+  - **Sandboxes (`sandbox/`)**: **`ja-sandbox-core`** (`SandboxProvider`, `SandboxExtension`, `LocalSandboxProvider`, `ManagedSandboxProvider` with `destroyOnClose(boolean)`, atomic `SandboxStateStore.putIfAbsent`/`deleteIfMatches`), **`ja-sandbox-docker`** (`DockerSandboxProvider`, `DockerSandboxBackend`), and **`ja-sandbox-k8s`** (`KubernetesSandboxProvider`, `KubernetesSandboxBackend` with hardened non-root Pods and `activeDeadlineSeconds`).
+  - **Capabilities (`capabilities/`)**: **`ja-skills`**, **`ja-skills-jdbc`** (`ja_skill` with `updated_at_ms BIGINT NOT NULL`), **`ja-mcp`** (complete `StdioMcpClient` + Streamable HTTP), **`ja-observability`** (37 metrics, 7 Observations, `OtelExecutionTraceBridge`), and **`ja-redis`** (`RedisOptions`, `RedisLiveEventChannel` with `JedisPubSubBridge` `disconnect()` + `onUnsubscribe` reconciliation + `PING` watchdog, and `RedisExecutionAdmission` using Redis server `TIME` Lua scripts + `EVALSHA`).
+  - **Starters (`starters/`)**: **`ja-spring-boot-starter`** (`JaHealthIndicator`, `Ja*AutoConfiguration`) and **`ja-solon-starter`** (`JaSolonPlugin`, `Ja*AutoConfiguration`), plus **`ja-testkit`**.
+- **Phase 11 & 12 core runtime capabilities (`ja-core`)**:
+  - **`InputGuardrail` / `OutputGuardrail`** content safety SPI with built-in prompt-injection blocking, PII redaction, and length caps (`ja.agent.guardrail.*`).
+  - **Stateless `BlobToolOutputStore`** backed by `AttachmentBlobStore.{resolveStorageKey,deleteByPrefix}` + built-in **`ReadToolOutputTool`** (`read_tool_output`, `prunable = false`, `ja.agent.tool-output.offload.*`).
+  - **`RunState.PAUSED`** explicit non-terminal pause state releasing threads and leases until resumed.
+  - **`SuspensionKind.EXTERNAL_CALL`** (`ToolExecutionTarget.EXTERNAL`) for delegating tool calls to clients or remote workers via `submitSuspension`.
+  - **Unified durable `ja_run_command`** table (pre-run drain, transactional rejection on terminal runs, atomic `FinishRun` check).
+  - **`ExecutionAdmission.activeLocalRuns()` / `activeLocalTools()`** `O(1)` node-local counters for non-blocking `drain()` and health checks.
+
+### Changed & Removed
+- **Unified starter storage config**: replaced previous store configuration keys and 0.x guards with **`ja.storage.mode`** (`auto` | `jdbc` | `local` | `ephemeral`, priority `JDBC > LOCAL > EPHEMERAL`), **`ja.storage.local.dir`** (`./ja-data`), and **`ja.storage.jdbc.auto-install-schema`** (`false`), alongside `ja.agent.redis.*`, `ja.agent.guardrail.*`, `ja.agent.tool-output.offload.*`, and `ja.agent.blob.s3.*`.
+- **Resilience & concurrency hardening**: jittered backoff + candidate shuffling + `FOR UPDATE SKIP LOCKED` recovery; shared `SegmentLease` timer dispatching virtual-thread lease renewals; removed `fromLegacyAllowlist` so `AccessScope` always fails closed on empty allowlists.
+- **Removed 9 legacy constructors** across storage, sandbox, starter, and core adapters to enforce single canonical dependency injection and fail-fast defaults.
+- **Shortened module coordinates & packages**: dropped the redundant `-agent-` / `.agent.` infix from storage, sandbox, capability, starter, and testkit artifactIds and root packages; see [Modules & Dependencies](/en/reference/modules-and-deps) for the complete 1:1 table.
+
+### Upgrade Guide from `0.3.4` to `0.3.5`
+
+| Area | `0.3.4` | `0.3.5` |
+| --- | --- | --- |
+| Artifact coordinates | Prefixed extension/starter/core IDs | Short IDs: `ja-core`, `ja-store-local`, `ja-store-jdbc`, `ja-blob-s3`, `ja-sandbox-core`, `ja-sandbox-docker`, `ja-sandbox-k8s`, `ja-skills`, `ja-skills-jdbc`, `ja-mcp`, `ja-observability`, `ja-redis`, `ja-spring-boot-starter`, `ja-solon-starter`, `ja-testkit` |
+| Starter storage YAML | Legacy `store.type` / `store.directory` keys | **`ja.storage.mode`**, **`ja.storage.local.dir`**, **`ja.storage.jdbc.auto-install-schema`** |
+| Sandbox API | Legacy workspace extension/provider names | **`SandboxExtension`**, **`SandboxProvider`**, **`LocalSandboxProvider`**, **`DockerSandboxProvider`**, **`KubernetesSandboxProvider`** |
+| Starter classes | Legacy health/plugin class names | **`JaHealthIndicator`**, **`JaSolonPlugin`** |
+| JDBC schema | Earlier 10-table layout with BLOB columns | **12 tables** (`ja_schema_version` + 11 store tables incl. `ja_run_command`), zero DB BLOBs, scalar cost columns + `idx_ja_run_cost` |
+| `AccessScope` | `fromLegacyAllowlist` helper | Removed; use **`AccessScope.only(ids)`** (empty normalizes to `NONE`) / `all()` / `none()` |
 
 ## [0.3.4] — 2026-12-24 (StdioMcpClient Closure & Dynamic Versioned RunProfile)
 
 ### Added
-- **Complete stdio MCP client & shared protocol layer (`ja-agent-mcp`)**: Added **`StdioMcpClient`** (`McpClient`, `McpResourceClient`, `McpPromptClient`), **`McpServerConfig.stdio(...)`** (percent-encoded opaque `stdio:<id>` URIs), **`McpExtension.stdio(...)`** (`ResourceOwnership.OWNED`), `McpClient.environmentFingerprint()`, `StdioMcpTransport.environmentFingerprint()`, composition helpers `McpProtocolOperations` / `McpExchange`, and generation-bound `StdioSession` (single-flight per-generation handshakes and restart tool-schema drift checks).
-- **Dynamic versioned `RunProfile` on shared `AgentRuntime` (`ja-agent-core`)**: Added **`RunProfileResolver`** SPI, **`InMemoryRunProfileRegistry`** (atomic immutable snapshots, per-version immutability, historical recovery retention, and tenant revocation tombstones), **`ProfileCeiling`**, three-state **`AccessScope`** (`ALL` / `NONE` / `ONLY`), declarative **`ApprovalConstraints`** with **`ApprovalPolicy.tighten(...)`**, pure-dynamic `AgentRuntime` mode, and scoped `validateProfile(SessionKey, String)` / `describeProfile(SessionKey, String)`.
+- **Complete stdio MCP client & shared protocol layer (`ja-mcp`)**: Added **`StdioMcpClient`** (`McpClient`, `McpResourceClient`, `McpPromptClient`), **`McpServerConfig.stdio(...)`** (percent-encoded opaque `stdio:<id>` URIs), **`McpExtension.stdio(...)`** (`ResourceOwnership.OWNED`), `McpClient.environmentFingerprint()`, `StdioMcpTransport.environmentFingerprint()`, composition helpers `McpProtocolOperations` / `McpExchange`, and generation-bound `StdioSession` (single-flight per-generation handshakes and restart tool-schema drift checks).
+- **Dynamic versioned `RunProfile` on shared `AgentRuntime` (`ja-core`)**: Added **`RunProfileResolver`** SPI, **`InMemoryRunProfileRegistry`** (atomic immutable snapshots, per-version immutability, historical recovery retention, and tenant revocation tombstones), **`ProfileCeiling`**, three-state **`AccessScope`** (`ALL` / `NONE` / `ONLY`), declarative **`ApprovalConstraints`** with **`ApprovalPolicy.tighten(...)`**, pure-dynamic `AgentRuntime` mode, and scoped `validateProfile(SessionKey, String)` / `describeProfile(SessionKey, String)`.
 
 ### Changed & Fixed
 - Extended `RunProfile`, `RunProfileSnapshot`, `RunFingerprints`, and `StoreRecordCodec` (**zero JDBC DDL changes**, backward-compatible v2/v3 JSON decoding and fingerprint checks) with `version`, `toolScope`, `mcpServerScope`, `contextPolicy`, `approvalConstraints`, `maxTurns`, and `fingerprintVersion`.
@@ -25,7 +58,7 @@ description: Ja 0.3.4 changelog (StdioMcpClient closure, shared AgentRuntime wit
 - **AI transport & streaming contracts**: **`ModelEventSink`** and 3-arg `ModelProvider.stream(req, cancel, ModelEventSink)`, **`OkHttpTransportOptions`** (`10s/120s/30s/null/128/64/16/5m`), `RetryPolicy.evaluate(RetryContext) -> RetryDecision`, and nullable `ToolCall.thoughtSignature`.
 - **Authoritative event delivery**: `DeliveryMode` (`REPLAY` | `LIVE`), `LiveRunEvent`, `JournalCatchUpCoordinator`, and `EventDeliveryOptions`; `EventDelivery.parseCursor` accepts both dual cursors and plain non-negative integer journal cursors.
 - **Security, isolation & observability**: sealed **`ToolOrigin`** (`Local` / `Extension` / `Mcp`), MCP `DispatchState` / `McpEndpointPolicy` / `onSnapshotChanged`, Skills `onSnapshotChanged`, `WorkspacePolicy.maxScannedEntries` (`10_000`), **`DockerSecurityPolicy`** (`--cap-drop=ALL`, `no-new-privileges`, `--pids-limit=256`, `network=none`), auto-wired `OtelExecutionTraceBridge`, and **7 live operational metrics** (**37 total**).
-- **Starters & release engineering**: `ModelRouteResolver`, unified 4-protocol + `base-url` routing (unconditionally rejecting removed `endpoint` / `model-endpoint` keys including blank values and Solon literal keys), `anonymous` / `model-anonymous` keyless local endpoint flags, `ja.agent.store.type=jdbc` (default `auto-install-schema=false`), tri-state `Boolean autoRecovery`, `model.temperature`, `http.*`, `sse.max-timeout`, `JaAgentHealthIndicator` (with `Supplier<AgentRuntime>` for hot-swapped runtimes), `EventDelivery.publishLive` (atomic cross-generation monotonic live delivery), `ModelProvider.hasCredential` (provider-owned credential validation for standalone summary providers), `AgentExtension.borrowed(...)`, multi-currency `RunStateSummary` (single `REPEATABLE READ` read-only snapshot in JDBC), `AgentSession.cancel`/`cancelChild` and `StoredRun.effectiveState()`, plus `publish.yml` single-build signing + GPG verification + SHA-256 manifest + Sonatype Central bundle upload/polling.
+- **Starters & release engineering**: `ModelRouteResolver`, unified 4-protocol + `base-url` routing (unconditionally rejecting removed `endpoint` / `model-endpoint` keys including blank values and Solon literal keys), `anonymous` / `model-anonymous` keyless local endpoint flags, legacy `store.type=jdbc` (default `auto-install-schema=false`), tri-state `Boolean autoRecovery`, `model.temperature`, `http.*`, `sse.max-timeout`, health indicator (with `Supplier<AgentRuntime>` for hot-swapped runtimes), `EventDelivery.publishLive` (atomic cross-generation monotonic live delivery), `ModelProvider.hasCredential` (provider-owned credential validation for standalone summary providers), `AgentExtension.borrowed(...)`, multi-currency `RunStateSummary` (single `REPEATABLE READ` read-only snapshot in JDBC), `AgentSession.cancel`/`cancelChild` and `StoredRun.effectiveState()`, plus `publish.yml` single-build signing + GPG verification + SHA-256 manifest + Sonatype Central bundle upload/polling.
 
 ### Changed & Fixed
 - `RunBudget.effectiveCostPolicy()` promotes to `REQUIRE_PRICING` when `maxCost` is set; `ModelProperties.credentialId` defaults to `null`; `OkHttpStreamableTransport` disables redirects by default; `McpServerConfig.toString()` redacts header values.
@@ -36,20 +69,20 @@ description: Ja 0.3.4 changelog (StdioMcpClient closure, shared AgentRuntime wit
 
 | Area | Legacy `0.3.0–0.3.2` | New `0.3.3` |
 | --- | --- | --- |
-| Extension & starter root packages | `ja.{store.jdbc,skills,mcp,observability,spring,solon}` | **`ja.agent.{store.jdbc,skills,mcp,observability,spring,solon}`** |
+| Extension & starter root packages | `ja.{store.jdbc,skills,mcp,observability,spring,solon}` | Unified capability packages (later shortened in `0.3.5`) |
 | Store classes | `InMemorySessionStore` / `JsonlSessionStore` / `JdbcSessionStore` | **`InMemoryAgentStore`** / **`JsonlAgentStore`** / **`JdbcAgentStore`** |
 | Builder store setter | `.sessionStore(store)` | **`.store(store)`** |
 | Start with idempotency key | `session.prompt(text, opKey)` | **`session.start(RunRequest.builder().text(text).operationKey(opKey).build())`** |
 | Structured run return | `StructuredAgentRun<T>` / `.structuredResult()` | Unified **`AgentRun<T>`** / **`.result()`** |
 | HITL approval suspend/resume | `agent.approval.*` / `pendingApprovals()` / `resume(...)` | **`agent.suspension.*`** / **`openSuspension(runId)`** / **`submitSuspension(...)`** |
 | `QueueDrainMode` package | `ja.agent.internal.QueueDrainMode` | **`ja.agent.run.QueueDrainMode`** |
-| JDBC schema | 6 legacy tables | **`ja_schema_version` + 10 unified tables** (fails fast on legacy tables) |
+| JDBC schema | 6 legacy tables | `ja_schema_version` + unified tables (expanded to 12 zero-BLOB tables in `0.3.5`) |
 
 ## [0.3.2] — 2026-12-22
 - Added 3-tier progressive context compaction (`ObservationPruner` / `CompactionPlanner` / `ContextOverflowClassifier` / `UsageAnchor`).
 
 ## [0.3.1] — 2026-12-22
-- Added `ja-agent-solon-starter` and official `SKILL.md`.
+- Added `ja-solon-starter` and official `SKILL.md`.
 
 ## [0.3.0] — 2026-12-22
 - First Maven Central release of the pure Java 21 backend Agent runtime (7 initial library modules).

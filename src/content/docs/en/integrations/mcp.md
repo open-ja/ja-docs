@@ -1,27 +1,27 @@
 ---
-title: MCP Extension (ja-agent-mcp)
+title: MCP Extension (ja-mcp)
 description: Integrate external tools via Streamable HTTP and stdio MCP clients with McpEndpointPolicy SSRF guards, DispatchState/OUTCOME_UNKNOWN mapping, and ref-counted LRU+TTL sessions.
 ---
 
 <!-- @author kongweiguang -->
 
-`ja-agent-mcp` provides a lightweight, production-grade **Streamable HTTP MCP client** (protocol version `2025-03-26`), a complete **`StdioMcpClient` subprocess client**, and the **`McpExtension`** runtime extension, sharing one `McpProtocolOperations` composition layer across both transports.
+`ja-mcp` provides a lightweight, production-grade **Streamable HTTP MCP client** (protocol version `2025-03-26`), a complete **`StdioMcpClient` subprocess client**, and the **`McpExtension`** runtime extension, sharing one `McpProtocolOperations` composition layer across both transports.
 
 ## 1. Dependencies & Quick Setup
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-agent-mcp</artifactId>
-  <version>0.3.4</version>
+  <artifactId>ja-mcp</artifactId>
+  <version>0.3.5</version>
 </dependency>
 ```
 
 ```java
 import io.github.kongweiguang.ja.agent.AgentRuntime;
 import io.github.kongweiguang.ja.agent.Ja;
-import io.github.kongweiguang.ja.agent.mcp.McpExtension;
-import io.github.kongweiguang.ja.agent.mcp.McpServerConfig;
+import io.github.kongweiguang.ja.mcp.McpExtension;
+import io.github.kongweiguang.ja.mcp.McpServerConfig;
 import java.net.URI;
 
 McpExtension mcp = new McpExtension(
@@ -62,8 +62,8 @@ try (AgentRuntime runtime = Ja.agent()
 ## 4. `StdioMcpClient` & `McpExtension.stdio(...)`
 
 ```java
-import io.github.kongweiguang.ja.agent.mcp.McpExtension;
-import io.github.kongweiguang.ja.agent.mcp.McpServerConfig;
+import io.github.kongweiguang.ja.mcp.McpExtension;
+import io.github.kongweiguang.ja.mcp.McpServerConfig;
 import java.util.List;
 
 McpServerConfig stdioCfg = McpServerConfig.stdio("filesystem"); // safe opaque stdio:<id> URI

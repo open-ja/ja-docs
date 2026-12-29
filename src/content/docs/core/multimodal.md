@@ -5,7 +5,7 @@ description: 原生支持图片、PDF 与文本文档输入，提供 MIME + 魔�
 
 <!-- @author kongweiguang -->
 
-Ja 在底层 `ja-ai` 与核心 `ja-agent-core` 中原生支持**图片、PDF 与文本文档**多模态输入，并把格式校验（MIME + 魔数）、字节/数量预算、多租户二进制分离持久化以及压缩后自动脱离做成了统一闭环。
+Ja 在底层 `ja-ai` 与核心 `ja-core` 中原生支持**图片、PDF 与文本文档**多模态输入，并把格式校验（MIME + 魔数）、字节/数量预算、多租户外部 Blob 分离持久化以及压缩后自动脱离做成了统一闭环。
 
 ## 1. 支持的多模态内容块
 
@@ -40,6 +40,6 @@ session.prompt(multimodal);
 
 实际生效上限取 `AttachmentLimits.intersect(runtimeLimits, modelCapabilities.attachmentLimits)`；若完全禁用附件可传 `AttachmentLimits.none()`。
 
-## 3. 引用与二进制分离
+## 3. 引用与外部 Blob 分离（零数据库 BLOB）
 
-会话条目（`ja_entry`）仅保存轻量元数据 `AttachmentRef`，真实二进制载荷隔离存放在 `ja_attachment`（`ON DELETE CASCADE` + 64 位 SHA-256 校验）。一旦历史消息被 `COMPACTION` 节点压缩，旧附件自动退出 `effectiveHistory` 预检范围。
+会话条目（`ja_entry`）仅保存轻量元数据 `AttachmentRef`，`ja_attachment` 表仅存索引与 `blob_key`（`ON DELETE CASCADE` + 64 位 SHA-256 校验），真实二进制载荷统一卸载到 **`AttachmentBlobStore`**（`LocalFileAttachmentBlobStore` 或 `S3AttachmentBlobStore`，实现 `resolveStorageKey` 与 `deleteByPrefix`）。一旦历史消息被 `COMPACTION` 节点压缩，旧附件自动退出 `effectiveHistory` 预检范围。

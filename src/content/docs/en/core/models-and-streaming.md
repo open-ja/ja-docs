@@ -5,7 +5,7 @@ description: Master ja-ai's four native wire protocols plus Mock, ModelEventSink
 
 <!-- @author kongweiguang -->
 
-Ja converges all model wire communication in the standalone **`ja-ai`** module. It has zero dependency on `ja-agent-core` or vendor SDKs (Maven Enforcer explicitly bans `com.openai:*` and `com.anthropic:*`). You can embed it inside an Agent or use it standalone as a pure Java 21 streaming LLM client.
+Ja converges all model wire communication in the standalone **`ja-ai`** module. It has zero dependency on `ja-core` or vendor SDKs (Maven Enforcer explicitly bans `com.openai:*` and `com.anthropic:*`). You can embed it inside an Agent or use it standalone as a pure Java 21 streaming LLM client.
 
 ## 1. Protocols & `ModelRef`
 
@@ -80,7 +80,7 @@ HTTP 401/403 response bodies are discarded directly by the transport layer, and 
 
 ## 3. Retry Decisions (`RetryDecision`) & Failover Routing
 
-Ja 0.3.4 ships an enhanced **`RetryPolicy.evaluate(RetryContext) -> RetryDecision`** SPI that honors server `Retry-After` headers, caps `maxRetryAfterWait`, supports injectable jitter, and stays strictly inside the remaining `deadline`:
+Ja 0.3.5 ships an enhanced **`RetryPolicy.evaluate(RetryContext) -> RetryDecision`** SPI that honors server `Retry-After` headers, caps `maxRetryAfterWait`, supports injectable jitter, and stays strictly inside the remaining `deadline`:
 
 ```java
 import io.github.kongweiguang.ja.ai.spi.RetryPolicy;

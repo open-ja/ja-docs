@@ -1,21 +1,21 @@
 ---
 title: Solon 集成
-description: 使用 ja-agent-solon-starter 接入 Solon 4.1，包含显式 Props 绑定、JDBC 存储、ModelRouteResolver、拆分式 POST /runs + 可重连 solon-web-sse 桥接。
+description: 使用 ja-solon-starter 接入 Solon 4.1，包含统一 ja.storage.* 配置、显式 Props 绑定、JDBC/Local/S3/Redis、ModelRouteResolver、拆分式 POST /runs + 可重连 solon-web-sse 桥接。
 ---
 
 {/* @author kongweiguang */}
 
-`ja-agent-solon-starter` 为 **Solon 4.1**（基线 `4.1.1`）提供原生 SPI 插件自动装配能力。它不依赖 Spring，也不强制引入 `solon-web-sse`，保持极小的运行体积与快速的冷启动。
+`ja-solon-starter` 为 **Solon 4.1**（基线 `4.1.1`）提供原生 SPI 插件自动装配能力。它不依赖 Spring，也不强制引入 `solon-web-sse`，保持极小的运行体积与快速的冷启动。
 
 ## 1. 引入依赖
 
 ```xml
 <dependencies>
-  <!-- Ja Solon Starter（自动引入 ja-ai 与 ja-agent-core） -->
+  <!-- Ja Solon Starter（自动引入 ja-ai 与 ja-core） -->
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
-    <artifactId>ja-agent-solon-starter</artifactId>
-    <version>0.3.4</version>
+    <artifactId>ja-solon-starter</artifactId>
+    <version>0.3.5</version>
   </dependency>
 
   <!-- 可选：仅当需要暴露 Solon SSE 端点时引入 -->
@@ -28,25 +28,31 @@ description: 使用 ja-agent-solon-starter 接入 Solon 4.1，包含显式 Props
   <!-- 可选：使用 SkillsExtension / FileSystemSkillSource 等技能能力时引入 -->
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
-    <artifactId>ja-agent-skills</artifactId>
-    <version>0.3.4</version>
+    <artifactId>ja-skills</artifactId>
+    <version>0.3.5</version>
   </dependency>
 
-  <!-- 可选：生产多节点 JDBC 持久化（配合 ja.agent.store.type: jdbc） -->
+  <!-- 可选：生产多节点 JDBC 持久化（配合 ja.storage.mode: jdbc） -->
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
-    <artifactId>ja-agent-store-jdbc</artifactId>
-    <version>0.3.4</version>
+    <artifactId>ja-store-jdbc</artifactId>
+    <version>0.3.5</version>
   </dependency>
 </dependencies>
 ```
 
 ## 2. 配置 `app.yml`
 
-Solon Starter 通过 `JaAgentProperties.bind(Props)` 做显式属性绑定，同时兼容 **kebab-case**（如 `max-turns`）与 **camelCase**（如 `maxTurns`），支持时长简写（`ms` / `s` / `m` / `h` / `d` 以及 ISO-8601 `PT...`）和逗号分隔列表，完整支持 `store.type=jdbc`、`store.auto-install-schema`、`model.base-url`、`model.temperature`、`http.*`、`pending-queue.*`、`budget.cost-policy`、`sse.max-timeout` 与三态 `auto-recovery`：
+Solon Starter 通过 `JaPropertiesBinder` 做显式属性绑定，同时兼容 **kebab-case**（如 `max-turns`）与 **camelCase**（如 `maxTurns`），支持时长简写（`ms` / `s` / `m` / `h` / `d` 以及 ISO-8601 `PT...`）和逗号分隔列表，完整支持统一 **`ja.storage.*`**（`mode: auto | jdbc | local | ephemeral`、`local.dir`、`jdbc.auto-install-schema`）、`ja.agent.guardrail.*`、`ja.agent.tool-output.offload.*`、`ja.agent.blob.s3.*`、`ja.agent.redis.*`、`model.base-url`、`model.temperature`、`http.*`、`pending-queue.*`、`budget.cost-policy`、`sse.max-timeout` 与三态 `auto-recovery`：
 
 ```yaml
 ja:
+  storage:
+    mode: jdbc # auto (JDBC > LOCAL > EPHEMERAL) | jdbc | local | ephemeral
+    local:
+      dir: ./ja-data
+    jdbc:
+      auto-install-schema: false # 生产默认仅校验 Schema
   agent:
     enabled: true
     system-prompt: "你是一个严谨的后端业务助手。"
@@ -59,9 +65,6 @@ ja:
       credential-id: DEEPSEEK_API_KEY # 默认为 null（官方 HTTPS Origin 自动匹配发行方环境变量）
       thinking-level: OFF         # OFF | MINIMAL | LOW | MEDIUM | HIGH
       temperature: 0.2
-    store:
-      type: jdbc                 # MEMORY | JSONL | JDBC
-      auto-install-schema: false # 生产默认仅校验 Schema
     # auto-recovery 为三态 Boolean：省略/null 时 JDBC 默认为 true，其余默认 false
     http:
       connect-timeout: 10s
@@ -100,7 +103,7 @@ ja:
 
 ### 声明工具组件
 
-`JaAgentSolonPlugin` 通过 `META-INF/solon/ja-agent-solon-starter.properties` 自动被 Solon 发现并加载，注册 `JaTool` 提取器扫描所有 `@Component` / `@Bean` 上的 `@JaTool` 方法（支持代理感知与单例回退，绝不拆解非单例代理）：
+`JaSolonPlugin` 通过 `META-INF/solon/ja-solon-starter.properties` 自动被 Solon 发现并加载，注册 `JaTool` 提取器扫描所有 `@Component` / `@Bean` 上的 `@JaTool` 方法（支持代理感知与单例回退，绝不拆解非单例代理）：
 
 ```java
 import io.github.kongweiguang.ja.agent.tool.JaParam;
@@ -130,7 +133,7 @@ import io.github.kongweiguang.ja.agent.run.AgentRun;
 import io.github.kongweiguang.ja.agent.run.RunKey;
 import io.github.kongweiguang.ja.agent.run.RunRequest;
 import io.github.kongweiguang.ja.agent.session.SessionKey;
-import io.github.kongweiguang.ja.agent.solon.web.AgentSseBridge;
+import io.github.kongweiguang.ja.solon.web.AgentSseBridge;
 import java.time.Duration;
 import org.noear.solon.annotation.Body;
 import org.noear.solon.annotation.Controller;
@@ -181,12 +184,12 @@ public class RunController {
 ```
 
 :::caution[不要混用 Spring 的 `SseEmitter`]
-在 Solon 应用中，请确认导入的是 **`org.noear.solon.web.sse.SseEmitter`** 与 **`io.github.kongweiguang.ja.agent.solon.web.AgentSseBridge`**。与 Spring Boot 版一致，SSE 断线或超时只会解除订阅，绝不会取消后台运行中的 `AgentRun`。
+在 Solon 应用中，请确认导入的是 **`org.noear.solon.web.sse.SseEmitter`** 与 **`io.github.kongweiguang.ja.solon.web.AgentSseBridge`**。与 Spring Boot 版一致，SSE 断线或超时只会解除订阅，绝不会取消后台运行中的 `AgentRun`。
 :::
 
 ## 4. 插件生命周期、Bean 收集与优雅关闭
 
-`JaAgentSolonPlugin` 在 `Constants.LF_IDX_PLUGIN_BEAN_BUILD` 生命周期阶段完成装配，保证业务 `@Configuration` / `@Bean` / `@Component` 声明优先于 Starter 默认值，并自动装配 `ModelRouteResolver`、可选 `ObservabilityMiddleware` + `operationalMetrics` 及 `OtelExecutionTraceBridge`：
+`JaSolonPlugin` 在 `Constants.LF_IDX_PLUGIN_BEAN_BUILD` 生命周期阶段完成装配，保证业务 `@Configuration` / `@Bean` / `@Component` 声明优先于 Starter 默认值，并自动装配 `ModelRouteResolver`、可选 `ObservabilityMiddleware` + `operationalMetrics` 及 `OtelExecutionTraceBridge`：
 
 - **可覆盖的单例 Bean**：`AgentStore`、`CredentialResolver`、`RetryPolicy`、`HttpTransport`、`ProviderRegistry`、`LiveEventChannel`、`TurnPlanner`、`ModelRouter`、`CostEstimator`、`ExecutionTraceBridge`、`TokenEstimator`、`SummaryGenerator`、`CompactionStrategy`、`ApprovalPolicy`、`SubRunPolicy`、`Clock`。
 - **自动收集的多实例 Bean**：`ModelProvider`、`RunProfile`、`AgentTool`、`@JaTool` 组件、`AgentExtension`、`AgentMiddleware`、`ToolGuardrail`、`ContextContributor`、`PromptSection`、`OutputContract<?>`、`AgentRuntimeCustomizer`。
@@ -194,15 +197,15 @@ public class RunController {
 
 ### 宿主自定义扩展配置示例
 
-使用下例前请在依赖中加入可选的 `io.github.kongweiguang:ja-agent-skills:0.3.4`（Solon Starter 本身不传递该扩展模块）：
+使用下例前请在依赖中加入可选的 `io.github.kongweiguang:ja-skills:0.3.5`（Solon Starter 本身不传递该扩展模块）：
 
 ```java
-import io.github.kongweiguang.ja.agent.skills.SkillsExtension;
-import io.github.kongweiguang.ja.agent.skills.source.FileSystemSkillSource;
-import io.github.kongweiguang.ja.agent.solon.autoconfigure.AgentRuntimeCustomizer;
+import io.github.kongweiguang.ja.skills.SkillsExtension;
+import io.github.kongweiguang.ja.skills.source.FileSystemSkillSource;
+import io.github.kongweiguang.ja.solon.autoconfigure.AgentRuntimeCustomizer;
 import io.github.kongweiguang.ja.agent.store.AgentStore;
-import io.github.kongweiguang.ja.agent.store.jdbc.JdbcAgentSchema;
-import io.github.kongweiguang.ja.agent.store.jdbc.JdbcAgentStore;
+import io.github.kongweiguang.ja.store.jdbc.JdbcAgentSchema;
+import io.github.kongweiguang.ja.store.jdbc.JdbcAgentStore;
 import java.nio.file.Path;
 import javax.sql.DataSource;
 import org.noear.solon.annotation.Bean;

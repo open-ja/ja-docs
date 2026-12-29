@@ -1,35 +1,35 @@
 ---
-title: Docker Sandbox (ja-agent-sandbox-docker)
-description: Zero-heavy-dependency Docker CLI sandbox with network=none default, DockerSecurityPolicy hardening, ref-counted container reuse, and OUTCOME_UNKNOWN mapping.
+title: Docker Sandbox (ja-sandbox-docker)
+description: Zero-heavy-dependency Docker CLI sandbox with network=none default, DockerSecurityPolicy hardening, ManagedSandboxProvider reuse, and OUTCOME_UNKNOWN mapping.
 ---
 
-<!-- @author kongweiguang -->
+{/* @author kongweiguang */}
 
-`ja-agent-sandbox-docker` implements the exact same `WorkspaceProvider` SPI as `ja-agent-workspace`—swap `LocalWorkspaceProvider` for `DockerWorkspaceProvider` and isolate file I/O and command execution inside controlled Docker containers without changing a single line of agent or tool code.
+`ja-sandbox-docker` implements the exact same `SandboxProvider` SPI as `ja-sandbox-core`—swap `LocalSandboxProvider` for `DockerSandboxProvider` and isolate file I/O and command execution inside controlled Docker containers without changing a single line of agent or tool code.
 
 ## 1. Dependencies & Quick Setup
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-agent-sandbox-docker</artifactId>
-  <version>0.3.4</version>
+  <artifactId>ja-sandbox-docker</artifactId>
+  <version>0.3.5</version>
 </dependency>
 ```
 
 ```java
-import io.github.kongweiguang.ja.agent.sandbox.docker.DockerSandboxOptions;
-import io.github.kongweiguang.ja.agent.sandbox.docker.DockerWorkspaceProvider;
-import io.github.kongweiguang.ja.agent.workspace.WorkspaceExtension;
+import io.github.kongweiguang.ja.sandbox.SandboxExtension;
+import io.github.kongweiguang.ja.sandbox.docker.DockerSandboxOptions;
+import io.github.kongweiguang.ja.sandbox.docker.DockerSandboxProvider;
 
-var docker = new DockerWorkspaceProvider(
+var docker = new DockerSandboxProvider(
         DockerSandboxOptions.builder("alpine:3.20").build());
-WorkspaceExtension dockerExt = new WorkspaceExtension(docker);
+SandboxExtension dockerExt = new SandboxExtension(docker);
 ```
 
 ## 2. `DockerSecurityPolicy` Safe Defaults
 
-Ja 0.3.4 ships hardened **`DockerSecurityPolicy`** defaults:
+Ja `0.3.5` ships hardened **`DockerSecurityPolicy`** defaults:
 - **`networkMode = "none"`**: completely disables networking;
 - **`--cap-drop=ALL`**: drops all Linux capabilities;
 - **`--security-opt=no-new-privileges:true`**: blocks privilege escalation;
@@ -40,10 +40,10 @@ Ja 0.3.4 ships hardened **`DockerSecurityPolicy`** defaults:
 
 ## 3. Container Reuse, Eviction & `OUTCOME_UNKNOWN`
 
-- **Ref-counted reuse & tainted eviction**: `DockerWorkspaceProvider` locks per session, reference-counts reused containers, reclaims TTL-expired instances, and evicts tainted containers automatically.
+- **Shared `ManagedSandboxProvider` lifecycle**: `DockerSandboxProvider` delegates session locking, reference-counted reuse, idle TTL reclamation, tainted-container eviction, and policy drift fingerprinting to `ManagedSandboxProvider` + `DockerSandboxBackend`.
 - **Clamped timeouts & process kill**: tracks processes via `JA_EXECUTION_KEY` to issue `SIGTERM`/`SIGKILL`; `DockerCommandExecutor` clamps command timeouts.
 - **Automatic `ToolOutcomeUnknownException`**: timeouts or Docker daemon disconnects after dispatch throw `ToolOutcomeUnknownException`, routing the run to `OUTCOME_UNKNOWN` operator reconciliation.
 
 :::caution[Clear Security Boundary]
-The Docker sandbox isolates only file and command operations submitted through the `Workspace` SPI. Ordinary host-JVM `@JaTool` methods still run in the host process and must be protected by business authorization and `ToolGuardrail`.
+The Docker sandbox isolates only file and command operations submitted through the `Sandbox` SPI. Ordinary host-JVM `@JaTool` methods still run in the host process and must be protected by business authorization and `ToolGuardrail`. For multi-node cluster orchestration, see [Kubernetes Sandbox](/en/integrations/k8s-sandbox).
 :::

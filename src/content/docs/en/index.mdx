@@ -1,13 +1,13 @@
 ---
-title: Ja 0.3.4
+title: Ja 0.3.5
 description: A minimal, pure Java 21 backend AI Agent runtime framework inspired by Pi's dual-loop execution and tree sessions—durable tool ledgers, unified HITL suspension, multi-tenant JDBC, Skills, and sandboxed workspaces.
 template: splash
 hero:
-  title: Ja 0.3.4
+  title: Ja 0.3.5
   tagline: Minimal pure Java 21 backend AI Agent runtime—zero vendor SDK lock-in, durable tool ledgers, unified HITL suspension, and a modular extension ecosystem.
   layout: media-left
   announcement:
-    text: v0.3.4 Released · Install Agent Skill with npx skills add
+    text: v0.3.5 Released · Install Agent Skill with npx skills add
     link: /ja-docs/en/guide/ai-skill/
   image:
     file: ../../../assets/ja-icon.png
@@ -28,7 +28,7 @@ hero:
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-## One Command to Teach Your AI Coding Assistant Ja 0.3.4
+## One Command to Teach Your AI Coding Assistant Ja 0.3.5
 
 Official progressive-disclosure Agent Skill (`skills/ja-agent/`):
 
@@ -59,12 +59,12 @@ Every documentation page includes **Copy page / Open in ChatGPT / Open in Claude
   <Card title="Typed Structured Output & Multimodal" icon="puzzle">
     Draft 2020-12 JSON Schema validation decoded into Java Records with AUTO / NATIVE_JSON_SCHEMA / TOOL_FALLBACK self-correction, plus native image/PDF attachment budgets.
   </Card>
-  <Card title="7 Optional Extensions & Dual Starters" icon="setting">
-    Compose multi-tenant JDBC (ja_schema_version + 10 tables), MCP, filesystem/JDBC Skills, pure-JDK Workspace, Docker Sandbox, 37 Micrometer metrics, and Spring Boot / Solon starters on demand.
+  <Card title="Modular Extensions & Dual Starters" icon="setting">
+    Compose local/JDBC/S3 storage (12 JDBC tables, zero DB BLOBs), Redis cluster fan-out & admission, MCP, filesystem/JDBC Skills, local/Docker/K8s sandboxes, 37 Micrometer metrics, and Spring Boot / Solon starters on demand.
   </Card>
 </CardGrid>
 
-## Ja 0.3.4 Panorama Architecture
+## Ja 0.3.5 Panorama Architecture
 
 ```mermaid
 flowchart TB
@@ -74,11 +74,11 @@ flowchart TB
         Solon["Solon 4.1 Starter (SPI Plugin · @JaTool · solon-web-sse)"]
     end
 
-    subgraph Core["ja-agent-core (zero framework deps)"]
+    subgraph Core["ja-core (zero framework deps)"]
         Engine["6-Phase RunEngine · Pi Dual Loop · Steering / Follow-up"]
-        Store["AgentStore 5 Ports · Tree Session + CAS · ToolIntent Ledger"]
-        Collab["Unified SuspensionBatch · OutputContract · Sub-run"]
-        Gov["3-Tier Compaction · RunProfile · Budget / CostPolicy · LoopGuard"]
+        Store["AgentStore 5 Ports · Tree Session + CAS · ToolIntent · ja_run_command"]
+        Collab["Unified SuspensionBatch · OutputContract · Sub-run · External Call"]
+        Gov["3-Tier Compaction · Input/OutputGuardrail · Budget / CostPolicy · LoopGuard"]
     end
 
     subgraph AI["ja-ai (OkHttp 4.12 + Jackson 2.19)"]
@@ -86,30 +86,26 @@ flowchart TB
         Stream["ModelEventSink · Bounded EventStream · Multimodal AttachmentLimits"]
     end
 
-    subgraph Ext["extensions/ (opt-in)"]
-        JDBC["ja-agent-store-jdbc"]
-        MCP["ja-agent-mcp"]
-        Skills["ja-agent-skills / skills-jdbc"]
-        WS["ja-agent-workspace / sandbox-docker"]
-        Obs["ja-agent-observability (37 metrics)"]
+    subgraph Ext["storage/ · sandbox/ · capabilities/ (opt-in)"]
+        Storage["ja-store-local · ja-store-jdbc · ja-blob-s3"]
+        Sandbox["ja-sandbox-core · docker · k8s"]
+        Cap["ja-skills / jdbc · ja-mcp · ja-observability · ja-redis"]
     end
 
     Direct --> Core
     SB --> Core
     Solon --> Core
     Core --> AI
-    Core <--> JDBC
-    Core <--> MCP
-    Core <--> Skills
-    Core <--> WS
-    Core <--> Obs
+    Core <--> Storage
+    Core <--> Sandbox
+    Core <--> Cap
 ```
 
 ## Start from Your Goal
 
 <CardGrid>
   <LinkCard
-    title="Understand Ja 0.3.4 Architecture & 8 Invariants"
+    title="Understand Ja 0.3.5 Architecture & 8 Invariants"
     description="Module boundaries, capability-first packages, and core mental model."
     href="/ja-docs/en/guide/what-is-ja/"
   />
@@ -141,5 +137,5 @@ flowchart TB
 </CardGrid>
 
 :::note[Version Note]
-This site documents **Ja 0.3.4** (14 Reactor projects / 12 library modules). If you are migrating from `0.3.0–0.3.2`, see [Changelog & v0.3.4 Migration Guide](/en/reference/changelog).
+This site documents **Ja 0.3.5** (18 Reactor projects / 17 child modules across 4 orthogonal layers). See [Changelog & v0.3.5 Upgrade](/en/reference/changelog) for module coordinates and migration notes.
 :::

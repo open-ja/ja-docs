@@ -1,6 +1,6 @@
 ---
 title: 运行时、双层循环与事件体系
-description: 深入理解 Ja 0.3.4 的 6 阶段 RunEngine、双队列机制、两阶段优雅 drain()、CostPolicy、PendingQueuePolicy 与 27 种事件协议。
+description: 深入理解 Ja 0.3.5 的 6 阶段 RunEngine、双队列机制、两阶段优雅 drain()、CostPolicy、PendingQueuePolicy 与 27 种事件协议。
 ---
 
 <!-- @author kongweiguang -->
@@ -35,7 +35,7 @@ flowchart TB
 
 ### `RuntimeState` 与两阶段优雅排空（`drain`）
 
-Ja 0.3.4 明确建模运行时生命周期状态机 **`RuntimeState`**：`RUNNING` → `DRAINING` → `CLOSING` → `CLOSED`。在 Kubernetes 滚动发版时，先调用 `runtime.drain(Duration)` 停止受理新运行并等待活跃执行段收敛，再执行 `close()`：
+Ja 0.3.5 明确建模运行时生命周期状态机 **`RuntimeState`**：`RUNNING` → `DRAINING` → `CLOSING` → `CLOSED`。在 Kubernetes 滚动发版时，先调用 `runtime.drain(Duration)` 停止受理新运行并等待活跃执行段收敛，再执行 `close()`：
 
 ```java
 import io.github.kongweiguang.ja.agent.run.DrainResult;
@@ -48,7 +48,7 @@ runtime.close();
 
 ## 2. Pi 双层循环与 6 阶段 `RunEngine`
 
-无论是一次新请求、HITL 审批恢复、子任务唤醒还是节点崩溃后的自动恢复，Ja 0.3.4 中的一切推进都收敛到同一个确定性状态机 **`RunEngine.advance(...)`**。
+无论是一次新请求、HITL 审批恢复、子任务唤醒还是节点崩溃后的自动恢复，Ja 0.3.5 中的一切推进都收敛到同一个确定性状态机 **`RunEngine.advance(...)`**。
 
 ```mermaid
 flowchart TD
@@ -94,7 +94,8 @@ Ja 借鉴 Pi 的双队列设计分离了中途纠偏与后续追加任务（`Que
 | --- | --- | --- |
 | `ACCEPTED` | 活跃 | 已持久化受理并写入初始条目，等待执行器认领 |
 | `RUNNING` | 活跃 | 已被某节点持有 `ExecutionFence` 租约推进执行 |
-| `SUSPENDED` | 阻塞 | 因工具审批、`ask_user` 提问或 `wait_subtasks` 挂起，已释放租约 |
+| `SUSPENDED` | 阻塞 | 因工具审批、`ask_user` 提问、`wait_subtasks` 或 `EXTERNAL_CALL` 外部工具调用挂起，已释放租约 |
+| `PAUSED` | 阻塞 | 收到持久 `PAUSE` 命令并在安全边界主动暂停，已释放线程与租约，等待 `RESUME` 命令恢复 |
 | `OUTCOME_UNKNOWN` | 阻塞 | 存在无法确认副作用的外部工具调用，等待人工/系统核对账本 |
 | `CANCEL_REQUESTED` | 活跃 | 已收到持久中止意图（租约继续续期），正在执行协议闭合清理 |
 | `COMPLETED` | 终态 | 成功完成（文本或强类型 `result.value()` 就绪） |
@@ -140,15 +141,15 @@ PendingQueuePolicy queuePolicy = PendingQueuePolicy.defaults(); // 64 items, 2 M
 | --- | --- | --- |
 | **运行预算与成本策略** | `RunBudget` + `CostPolicy` | 限制模型/工具调用数、Token、活跃时长、`deadline` 与 `maxCost`；设置 `maxCost` 时 `effectiveCostPolicy()` 自动升级为 `CostPolicy.REQUIRE_PRICING`，缺少定价即快速失败 |
 | **死循环防护** | `LoopGuardPolicy` | 滑动窗口 `8`，重复 `3` 次或连续失败 `3` 次时先 `WarnAndSelfCorrect`，仍无改善则 `Terminate`（默认豁免 `ask_user` / `wait_subtasks`） |
-| **并发准入控制** | `ExecutionAdmissionPolicy` | 全局最大并发运行 `64`、单租户 `16`、单运行并行工具 `4`、全局并行工具 `32`、许可获取超时 `10s`（支持 `tryAcquireRun(String)` 与引用计数清理） |
+| **并发准入控制** | `ExecutionAdmissionPolicy` | 全局最大并发运行 `64`、单租户 `16`、单运行并行工具 `4`、全局并行工具 `32`、许可获取超时 `10s`（提供 `activeLocalRuns()` / `activeLocalTools()` 实时负载观测，集群部署可切换 `RedisExecutionAdmission`） |
 | **待处理队列上限** | `PendingQueuePolicy` | 默认 `64` 条消息 / `2 MiB` |
 
 ### 动态版本化 `RunProfile`、`AccessScope` 与 `ProfileCeiling`
 
-Ja 0.3.4 将应用级共享基础设施（`AgentRuntime`）与动态不可变 Agent 定义（`RunProfile`）彻底解耦，支持纯动态模式（仅配置 `profileResolver(...)` 即可构建 `AgentRuntime`，无需静态默认模型或 Profile）：
+Ja 0.3.5 将应用级共享基础设施（`AgentRuntime`）与动态不可变 Agent 定义（`RunProfile`）彻底解耦，支持纯动态模式（仅配置 `profileResolver(...)` 即可构建 `AgentRuntime`，无需静态默认模型或 Profile）：
 
 - **`RunProfileResolver` & `InMemoryRunProfileRegistry`**：统一按 `(SessionKey, profileId)` 解析活跃定义，并按 `(version, expectedFingerprint)` 解析历史版本供恢复使用；`InMemoryRunProfileRegistry` 使用原子不可变快照、同版本不可变校验及租户 tombstone（防撤权后回退到全局 Profile）。
-- **三态 `AccessScope`**：显式区分 `ALL` / `NONE` / `ONLY(ids)`（`only(Set.of())` 归一化为 `NONE`），彻底杜绝“撤销最后一个工具反而变成全放行”。
+- **三态 `AccessScope`（fail-closed）**：显式区分 `ALL` / `NONE` / `ONLY(ids)`（`only(Set.of())` 归一化为 `NONE`，已移除不安全的 `fromLegacyAllowlist`），彻底杜绝“撤销最后一个工具反而变成全放行”。
 - **`ProfileCeiling` & 声明式 `ApprovalConstraints`**：Runtime 级全局上限可限制模型策略、工具/MCP `AccessScope`、预算、`maxTurns` 与审批约束；`ApprovalPolicy.tighten(ApprovalConstraints)` 只紧不松（必审工具取并集、超时取 `min`、强制保留 Runtime 的 `ApprovalArgumentProjector` 脱敏底线，并生成规范 SHA-256 `policyRevision`）。
 - **作用域诊断**：静态 `validate()` / `describe()` 之外新增 `runtime.validateProfile(sessionKey, profileId)` 与 `runtime.describeProfile(sessionKey, profileId)`。
 

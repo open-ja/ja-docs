@@ -1,11 +1,11 @@
 ---
 title: End-to-End Cookbook
-description: 3 copy-ready production recipes for Ja 0.3.4—refund approval with structured resolution, multi-tenant SaaS assistant, and TypeScript reconnectable SSE client.
+description: 3 copy-ready production recipes for Ja 0.3.5—refund approval with structured resolution, multi-tenant SaaS assistant, and TypeScript reconnectable SSE client.
 ---
 
 {/* @author kongweiguang */}
 
-This page provides 3 complete, API-verified end-to-end recipes covering the most common backend microservice patterns in Ja 0.3.4.
+This page provides 3 complete, API-verified end-to-end recipes covering the most common backend microservice patterns in Ja 0.3.5.
 
 ## Recipe 1: Order Refund Approval Flow + Guardrail + Typed Resolution
 
@@ -148,18 +148,18 @@ public class RefundApprovalCookbook {
 **Scenario**: Each tenant stores private skills in `ja_skill`. `SkillsExtension.scoped(...)` strictly isolates both prompts and `read_skill` reads per tenant, while all 37 Micrometer metrics and W3C trace propagation are wired cleanly.
 
 ```java
-import io.github.kongweiguang.ja.agent.observability.JaObservability;
-import io.github.kongweiguang.ja.agent.observability.JaObservabilityOptions;
-import io.github.kongweiguang.ja.agent.observability.ObservabilityMiddleware;
-import io.github.kongweiguang.ja.agent.skills.SkillCatalog;
-import io.github.kongweiguang.ja.agent.skills.SkillScope;
-import io.github.kongweiguang.ja.agent.skills.SkillsExtension;
-import io.github.kongweiguang.ja.agent.skills.jdbc.JdbcSkillSource;
-import io.github.kongweiguang.ja.agent.skills.source.ClasspathSkillSource;
-import io.github.kongweiguang.ja.agent.spring.autoconfigure.AgentRuntimeCustomizer;
+import io.github.kongweiguang.ja.observability.JaObservability;
+import io.github.kongweiguang.ja.observability.JaObservabilityOptions;
+import io.github.kongweiguang.ja.observability.ObservabilityMiddleware;
+import io.github.kongweiguang.ja.skills.SkillCatalog;
+import io.github.kongweiguang.ja.skills.SkillScope;
+import io.github.kongweiguang.ja.skills.SkillsExtension;
+import io.github.kongweiguang.ja.skills.jdbc.JdbcSkillSource;
+import io.github.kongweiguang.ja.skills.source.ClasspathSkillSource;
+import io.github.kongweiguang.ja.spring.autoconfigure.AgentRuntimeCustomizer;
 import io.github.kongweiguang.ja.agent.store.AgentStore;
-import io.github.kongweiguang.ja.agent.store.jdbc.JdbcAgentSchema;
-import io.github.kongweiguang.ja.agent.store.jdbc.JdbcAgentStore;
+import io.github.kongweiguang.ja.store.jdbc.JdbcAgentSchema;
+import io.github.kongweiguang.ja.store.jdbc.JdbcAgentStore;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.concurrent.ConcurrentHashMap;

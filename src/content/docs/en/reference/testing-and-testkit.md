@@ -1,19 +1,19 @@
 ---
-title: Testkit & StoreContract (ja-agent-testkit)
+title: Testkit & StoreContract (ja-testkit)
 description: Write zero-credential deterministic tests using ScriptedModelScenario, RecordingTool, ApprovalScenario, ManualClock, FaultInjectingStore, and StoreContract.
 ---
 
 <!-- @author kongweiguang -->
 
-`ja-agent-testkit` lets you verify tool orchestration, approval resume flows, loop guards, context compaction, crash fault injection, and custom `AgentStore` contracts in milliseconds with **zero credentials and zero network calls**.
+`ja-testkit` lets you verify tool orchestration, approval resume flows, loop guards, context compaction, crash fault injection, and custom `AgentStore` contracts in milliseconds with **zero credentials and zero network calls**.
 
 ## 1. Add Test Dependency
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-agent-testkit</artifactId>
-  <version>0.3.4</version>
+  <artifactId>ja-testkit</artifactId>
+  <version>0.3.5</version>
   <scope>test</scope>
 </dependency>
 ```

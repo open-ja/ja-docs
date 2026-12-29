@@ -1,6 +1,6 @@
 ---
 title: 架构总览与设计理念
-description: 理解 Ja 0.3.4 的极简微内核哲学、核心对象生命周期、14 工程模块版图与 8 条运行时不变量。
+description: 理解 Ja 0.3.5 的极简微内核哲学、核心对象生命周期、18 个 Reactor 工程模块版图与 8 条运行时不变量。
 ---
 
 <!-- @author kongweiguang -->
@@ -16,14 +16,14 @@ description: 理解 Ja 0.3.4 的极简微内核哲学、核心对象生命周期
 | 直接调用厂商 LLM SDK | 上手快、控制直接 | 缺少多轮会话树、工具批并发、审批挂起恢复、崩溃恢复、预算/死循环保护与统一流式背压 |
 | Python / Node Agent 框架 | 社区示例多 | 需在 Java 业务系统旁维护跨语言服务、额外的部署/监控链路与鉴权同步成本 |
 | 重型一体化 AI 平台 | 内置 UI / 网关 / 向量库 | 将 Web 框架、数据库与厂商 SDK 深度耦合，难以嵌入现有多租户微服务体系 |
-| **Ja 0.3.4** | **纯 Java 21 嵌入式运行时、零厂商 SDK 绑定、事务化持久化、统一 HITL 挂起、崩溃恢复、多租户原生隔离** | 专注后端核心运行时与标准扩展，不内置聊天 UI 或特定厂商生态绑定 |
+| **Ja 0.3.5** | **纯 Java 21 嵌入式运行时、零厂商 SDK 绑定、事务化持久化、统一 HITL 挂起、崩溃恢复、多租户原生隔离** | 专注后端核心运行时与标准扩展，不内置聊天 UI 或特定厂商生态绑定 |
 
 ## 适用场景
 
 - **企业级业务助手与工单系统**：查询订单、调用内部 RPC/微服务、在退款或高危变更前暂停等待人工审批，审批通过后无缝续跑同一 `AgentRun`。
 - **强类型数据提取与工作流节点**：借助 `OutputContract<T>` 直接把推理结果严格校验并解码为 Java Record，嵌入现有审批流、风控流或定时任务。
 - **长程研究与多步骤任务编排**：支持中途插话（`SteeringQueue`）、追加待办（`FollowUpQueue`）、三层渐进式上下文压缩、子任务委派（`Sub-run`）与断线可重连 SSE 推送。
-- **代码/文档分析与隔离执行**：通过 `ja-agent-workspace` 在受限目录读写文件，或通过 `ja-agent-sandbox-docker` 在默认禁网、最小权限的 Docker 容器中执行脚本和命令。
+- **代码/文档分析与隔离执行**：通过 `ja-sandbox-core` 在受限目录读写文件，或通过 `ja-sandbox-docker` / `ja-sandbox-k8s` 在默认禁网、最小权限的容器或 Kubernetes Pod 中执行脚本和命令。
 
 ## 核心心智模型
 
@@ -46,40 +46,48 @@ flowchart LR
 
 ## 模块分层与仓库版图
 
-Ja 0.3.4 的根 Maven Reactor 包含 **14 个工程**（`ja-parent` + `ja-bom` + **12 个库模块**），按核心、扩展（`extensions/`）与启动器（`starters/`）清晰分层：
+Ja 0.3.5 的根 Maven Reactor 包含 **18 个工程**（`ja-parent` + `ja-bom` + **16 个库/测试模块**），按核心、存储（`storage/`）、沙箱（`sandbox/`）、能力（`capabilities/`）与启动器（`starters/`）正交分层：
 
 ```mermaid
 flowchart TB
-    subgraph Reactor["Ja 0.3.4 Maven Reactor (14 工程 / 12 库模块)"]
+    subgraph Reactor["Ja 0.3.5 Maven Reactor (18 工程 / 17 子模块)"]
         direction TB
-        Starters["starters/<br/>ja-agent-spring-boot-starter · ja-agent-solon-starter"]
-        CoreMod["核心<br/>ja-agent-core · ja-ai"]
-        ExtMod["extensions/<br/>store-jdbc · mcp · skills · skills-jdbc · workspace · sandbox-docker · observability"]
-        Meta["辅助<br/>ja-bom · ja-agent-testkit"]
+        Starters["starters/<br/>ja-spring-boot-starter · ja-solon-starter"]
+        CoreMod["核心<br/>ja-core · ja-ai"]
+        StorMod["storage/<br/>ja-store-local · ja-store-jdbc · ja-blob-s3"]
+        SbxMod["sandbox/<br/>ja-sandbox-core · ja-sandbox-docker · ja-sandbox-k8s"]
+        CapMod["capabilities/<br/>ja-skills · ja-skills-jdbc · ja-mcp · ja-observability · ja-redis"]
+        Meta["辅助<br/>ja-bom · ja-testkit"]
     end
     Starters --> CoreMod
-    ExtMod --> CoreMod
+    StorMod --> CoreMod
+    SbxMod --> CoreMod
+    CapMod --> CoreMod
     Meta -.版本/测试.-> CoreMod
 ```
 
 ### 能力优先的包结构（1:1 对齐 ArtifactId）
 
-Ja 0.3.4 保留了 DDD 的依赖倒置、聚合约束和端口隔离，同时去掉了公共 API 中机械的 `domain / application / infrastructure` 三层包壳，每个模块的根包名与 ArtifactId 严格一一对应：
+Ja 0.3.5 保留了 DDD 的依赖倒置、聚合约束和端口隔离，同时去掉了公共 API 中机械的 `domain / application / infrastructure` 三层包壳，每个模块的根包名与 ArtifactId 严格一一对应：
 
 | 模块 | 根包名 | 核心职责 |
 | --- | --- | --- |
 | `ja-ai` | `io.github.kongweiguang.ja.ai` | `model` / `json` / `stream` / `error` / `spi` / `http` / `provider` / `media` |
-| `ja-agent-core` | `io.github.kongweiguang.ja.agent` | `Ja`、`AgentRuntime`、`AgentSession` 及 `run`（含 `QueueDrainMode`） / `session` / `store` / `tool` / `execution` / `suspension` / `context` / `middleware` / `governance` / `profile` / `subrun` / `output` / `extension` / `event` / `delivery` / `trace` |
-| `ja-agent-store-jdbc` | `io.github.kongweiguang.ja.agent.store.jdbc` | `JdbcAgentStore`、`JdbcAgentSchema`（`ja_schema_version` + 10 表，`ddlScript(JdbcDialect)`） |
-| `ja-agent-mcp` | `io.github.kongweiguang.ja.agent.mcp` | `McpExtension`、`McpClient`、`McpServerConfig`、`McpEndpointPolicy`、`DispatchState`、`transport/*` |
-| `ja-agent-skills` | `io.github.kongweiguang.ja.agent.skills` | `SkillsExtension`、`SkillScope`、`SkillCatalog`、`source/*`、`markdown/*` |
-| `ja-agent-skills-jdbc` | `io.github.kongweiguang.ja.agent.skills.jdbc` | `JdbcSkillSchema`（`ja_schema_version` + `ja_skill`，`ddlScript(Dialect)`）、`JdbcSkillSource`、`JdbcSkillWriter` |
-| `ja-agent-workspace` | `io.github.kongweiguang.ja.agent.workspace` | `WorkspaceProvider`、`Workspace`、`WorkspaceExtension`、`local/*`、`file/*`、`command/*`、`tool/*` |
-| `ja-agent-sandbox-docker` | `io.github.kongweiguang.ja.agent.sandbox.docker` | `DockerWorkspaceProvider`、`DockerSandboxOptions`、`DockerSecurityPolicy`、`DockerCommandExecutor` |
-| `ja-agent-observability` | `io.github.kongweiguang.ja.agent.observability` | `JaObservability`、`ObservabilityMiddleware`（37 项指标 + 7 项 Observation）、`OtelExecutionTraceBridge` |
-| `ja-agent-spring-boot-starter` | `io.github.kongweiguang.ja.agent.spring` | `autoconfigure/*`（含 `ModelRouteResolver`、`JaAgentHealthIndicator`）、`properties/*`、`web/AgentSseBridge` |
-| `ja-agent-solon-starter` | `io.github.kongweiguang.ja.agent.solon` | `JaAgentSolonPlugin`、`autoconfigure/*`（含 `ModelRouteResolver`）、`properties/*`、`web/AgentSseBridge` |
-| `ja-agent-testkit` | `io.github.kongweiguang.ja.agent.testkit` | `ScriptedModelScenario`、`RecordingTool`、`ApprovalScenario`、`ManualClock`、`FaultInjectingStore`、`StoreContract` |
+| `ja-core` | `io.github.kongweiguang.ja.agent` | `Ja`、`AgentRuntime`、`AgentSession` 及 `run` / `session` / `store`（含 `RunCommand`） / `tool`（含 `BlobToolOutputStore`、`ToolExecutionTarget`） / `execution` / `suspension` / `context` / `middleware`（含 `InputGuardrail`、`OutputGuardrail`） / `governance` / `profile` / `subrun` / `output` / `extension` / `event` / `delivery` / `trace` |
+| `ja-store-local` | `io.github.kongweiguang.ja.store.local` | `LocalStorageBundle`、`JsonlAgentStore`、`LocalFileAttachmentBlobStore`、`LocalFileToolOutputStore` |
+| `ja-store-jdbc` | `io.github.kongweiguang.ja.store.jdbc` | `JdbcAgentStore`、`JdbcAgentSchema`（`ja_schema_version` + 11 表共 12 表，零 DB BLOB、`SKIP LOCKED`） |
+| `ja-blob-s3` | `io.github.kongweiguang.ja.blob.s3` | `S3AttachmentBlobStore`、`S3BlobStoreOptions`（SHA-256 与 `maxObjectBytes` 校验） |
+| `ja-sandbox-core` | `io.github.kongweiguang.ja.sandbox` | `SandboxProvider`、`SandboxExtension`、`LocalSandboxProvider`、`ManagedSandboxProvider` |
+| `ja-sandbox-docker` | `io.github.kongweiguang.ja.sandbox.docker` | `DockerSandboxProvider`、`DockerSandboxBackend`、`DockerSandboxOptions`、`DockerSecurityPolicy` |
+| `ja-sandbox-k8s` | `io.github.kongweiguang.ja.sandbox.k8s` | `KubernetesSandboxProvider`、`KubernetesSandboxBackend`、`KubernetesSandboxOptions` |
+| `ja-skills` | `io.github.kongweiguang.ja.skills` | `SkillsExtension`、`SkillScope`、`SkillCatalog`、`source/*`、`markdown/*` |
+| `ja-skills-jdbc` | `io.github.kongweiguang.ja.skills.jdbc` | `JdbcSkillSchema`（`ja_schema_version` + `ja_skill` 含 `updated_at_ms`）、`JdbcSkillSource`、`JdbcSkillWriter` |
+| `ja-mcp` | `io.github.kongweiguang.ja.mcp` | `McpExtension`、`McpClient`、`McpServerConfig`、`McpEndpointPolicy`、`DispatchState`、`transport/*` |
+| `ja-observability` | `io.github.kongweiguang.ja.observability` | `JaObservability`、`ObservabilityMiddleware`（37 项指标 + 7 项 Observation）、`OtelExecutionTraceBridge` |
+| `ja-redis` | `io.github.kongweiguang.ja.redis` | `RedisOptions`、`RedisLiveEventChannel`、`RedisExecutionAdmission`（Redis `TIME` Lua + `EVALSHA`） |
+| `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | `autoconfigure/*`（统一 `ja.storage.*`、`ModelRouteResolver`）、`actuator/JaHealthIndicator`、`properties/*`、`web/AgentSseBridge` |
+| `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | `JaSolonPlugin`、`autoconfigure/*`（统一 `ja.storage.*`、`ModelRouteResolver`）、`properties/*`、`web/AgentSseBridge` |
+| `ja-testkit` | `io.github.kongweiguang.ja.testkit` | `ScriptedModelScenario`、`RecordingTool`、`ApprovalScenario`、`ManualClock`、`FaultInjectingStore`、`StoreContract` |
 
 ## 8 条不可破坏的运行时不变量
 
@@ -105,4 +113,4 @@ Ja 0.3.4 保留了 DDD 的依赖倒置、聚合约束和端口隔离，同时去
 - 动手跑起第一个 Agent：[快速开始](/guide/quickstart)
 - 深入 6 阶段执行引擎与事件机制：[运行时、双层循环与事件体系](/core/runtime-and-loop)
 - 查看 3 套可直接落地的端到端实战配方：[端到端实战 Cookbook](/guide/cookbook)
-- 了解 7 大官方扩展模块：[扩展体系总览](/integrations/overview)
+- 了解 11 大官方扩展模块：[扩展体系总览](/integrations/overview)
