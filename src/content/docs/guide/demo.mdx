@@ -14,6 +14,33 @@ GitHub 仓库：[https://github.com/open-ja/ja-agent-demo](https://github.com/op
 无需任何大模型 API Key 即可通过内置 `demo-sim` 模式离线体验完整流式思考、工具调用、审批挂起与恢复流程。
 :::
 
+## 界面预览
+
+![Ja Agent Studio 欢迎页与能力入口](../../../assets/demo/demo-welcome-studio.png)
+
+<Tabs>
+  <TabItem label="HITL 人工审批挂起">
+    工具执行前零副作用挂起并等待人工批准或拒绝，右侧实时同步展示会话树分支与节点状态：
+
+    ![HITL 退款审批挂起与会话树](../../../assets/demo/demo-hitl-approval.png)
+  </TabItem>
+  <TabItem label="强类型结构化输出自纠错">
+    当模型首次输出缺少必填字段时，框架自动触发 `OUTPUT_SCHEMA_VIOLATION` 纠错并完成 Schema + Record 校验：
+
+    ![强类型结构化输出自动纠错与事件分析报告](../../../assets/demo/demo-chat-studio.png)
+  </TabItem>
+  <TabItem label="LiveKit 实时语音（光晕舞台）">
+    完全隔离于文本会话的实时全双工语音模式，支持流式字幕、实时 `@JaTool` 工具胶囊与随时打断：
+
+    ![LiveKit 实时语音模式 Aura 光晕舞台与工具胶囊](../../../assets/demo/demo-voice-aura.png)
+  </TabItem>
+  <TabItem label="LiveKit 实时语音（声波舞台）">
+    支持一键切换声波频谱可视化（或在低动效 / 无 WebGL 环境下自动降级），并保留工具执行记录面板：
+
+    ![LiveKit 实时语音模式 Bar 声波频谱舞台](../../../assets/demo/demo-voice-bar.png)
+  </TabItem>
+</Tabs>
+
 ## 全景架构
 
 ```mermaid

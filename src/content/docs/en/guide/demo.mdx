@@ -14,6 +14,33 @@ GitHub repository: [https://github.com/open-ja/ja-agent-demo](https://github.com
 No LLM API key is required to get started—the built-in `demo-sim` mode simulates streaming reasoning, parallel/sequential tool calls, HITL suspensions, and recovery offline.
 :::
 
+## Interface Showcase
+
+![Ja Agent Studio welcome workspace and capability presets](../../../../assets/demo/demo-welcome-studio.png)
+
+<Tabs>
+  <TabItem label="HITL Approval Suspension">
+    Zero-side-effect tool approval batch with explicit approve/reject controls and live session tree tracking on the right:
+
+    ![HITL refund approval suspension card and session tree](../../../../assets/demo/demo-hitl-approval.png)
+  </TabItem>
+  <TabItem label="Typed Structured Output">
+    Automatic `OUTPUT_SCHEMA_VIOLATION` self-correction followed by verified Schema + Java Record rendering:
+
+    ![Structured output self-correction and verified incident report](../../../../assets/demo/demo-chat-studio.png)
+  </TabItem>
+  <TabItem label="LiveKit Voice (Aura Stage)">
+    Isolated full-duplex LiveKit voice mode with WebGL Aura visualizer, live captions, `@JaTool` pills, and instant barge-in:
+
+    ![LiveKit realtime voice mode with Aura stage and live tool pill](../../../../assets/demo/demo-voice-aura.png)
+  </TabItem>
+  <TabItem label="LiveKit Voice (Bar Stage)">
+    Switch seamlessly to real-time audio spectrum bars (also used automatically under reduced motion or without WebGL):
+
+    ![LiveKit realtime voice mode with audio-reactive Bar visualizer](../../../../assets/demo/demo-voice-bar.png)
+  </TabItem>
+</Tabs>
+
 ## Architecture Overview
 
 ```mermaid
