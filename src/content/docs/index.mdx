@@ -1,13 +1,13 @@
 ---
-title: Ja 0.3.5
+title: Ja 0.3.6
 description: 极简纯 Java 21 后端 AI Agent 运行时框架，汲取 Pi 双层循环与树形会话精髓，提供持久化工具账本、统一 HITL 挂起、多租户 JDBC、Skills 与沙箱工作区。
 template: splash
 hero:
-  title: Ja 0.3.5
+  title: Ja 0.3.6
   tagline: 极简纯 Java 21 后端 AI Agent 运行时框架——无厂商 SDK 绑定、持久化工具账本、统一 HITL 挂起与多租户扩展生态。
   layout: media-left
   announcement:
-    text: v0.3.5 正式发布 · 支持 npx skills add 一键安装
+    text: v0.3.6 正式发布 · 支持 npx skills add 一键安装
     link: /ja-docs/guide/ai-skill/
   image:
     file: ../../assets/ja-icon.png
@@ -28,7 +28,7 @@ hero:
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-## 一行命令让 AI 编程助手精通 Ja 0.3.5
+## 一行命令让 AI 编程助手精通 Ja 0.3.6
 
 官方提供符合 Agent Skills 规范的渐进式 Skill（`skills/ja-agent/`）：
 
@@ -59,25 +59,25 @@ npx skills add open-ja/ja
   <Card title="强类型结构化输出与多模态" icon="puzzle">
     基于 Draft 2020-12 JSON Schema 校验并解码为 Java Record，支持 AUTO / NATIVE_JSON_SCHEMA / TOOL_FALLBACK 自纠错与图片/PDF 附件预算。
   </Card>
-  <Card title="11 大可选扩展与双框架 Starter" icon="setting">
-    按需组合本地重启耐久存储、12 表 JDBC（零 BLOB）、S3 对象存储、MCP、Skills/JDBC 技能库、Sandbox 核心、Docker/K8s 沙箱、Redis 分布式扩展、37 项 Micrometer 指标及 Spring Boot / Solon Starter。
+  <Card title="12 大可选扩展与双框架 Starter" icon="setting">
+    按需组合本地重启耐久存储、12 表 JDBC（零 BLOB）、S3 对象存储、MCP、延迟工具搜索（<code>tool_search</code>）、<code>ja-protocol</code> 多协议转接器、Skills/JDBC 技能库、Sandbox 核心、Docker/K8s 沙箱、Redis 分布式扩展、37 项 Micrometer 指标及 Spring Boot / Solon Starter。
   </Card>
 </CardGrid>
 
-## Ja 0.3.5 全景架构
+## Ja 0.3.6 全景架构
 
 ```mermaid
 flowchart TB
     subgraph App["应用接入层"]
         Direct["纯 Java API (Ja.agent() / AgentRuntime)"]
-        SB["Spring Boot 3.5 Starter (@JaTool · AgentSseBridge · Actuator)"]
-        Solon["Solon 4.1 Starter (SPI Plugin · @JaTool · solon-web-sse)"]
+        SB["Spring Boot 3.5 Starter (@JaTool · AgentSseBridge · ProtocolSseBridge · Actuator)"]
+        Solon["Solon 4.1 Starter (SPI Plugin · @JaTool · solon-web-sse · ProtocolSseBridge)"]
     end
 
     subgraph Core["ja-core (零外部框架依赖)"]
-        Engine["6 阶段 RunEngine · Pi 双层循环 · 统一 ja_run_command"]
+        Engine["6 阶段 RunEngine · Pi 双层循环 · 延迟工具搜索 (tool_search) · 统一 ja_run_command"]
         Store["AgentStore 5 端口 · Tree Session + CAS · ToolIntent 账本"]
-        Collab["统一 SuspensionBatch (含 EXTERNAL_CALL) · OutputContract · Sub-run"]
+        Collab["统一 SuspensionBatch (含 EXTERNAL_CALL) · OutputContract · Sub-run · WireEventTranslator"]
         Gov["Input/Output/ToolGuardrail · 3 层压缩 · RunProfile · CostPolicy"]
     end
 
@@ -89,7 +89,7 @@ flowchart TB
     subgraph Ext["4 大正交扩展层 (按需引入)"]
         Stor["storage/: ja-store-local · ja-store-jdbc (12 表) · ja-blob-s3"]
         Sbx["sandbox/: ja-sandbox-core · ja-sandbox-docker · ja-sandbox-k8s"]
-        Cap["capabilities/: ja-skills · ja-skills-jdbc · ja-mcp · ja-observability · ja-redis"]
+        Cap["capabilities/: ja-skills · ja-skills-jdbc · ja-mcp · ja-protocol · ja-observability · ja-redis"]
     end
 
     Direct --> Core
@@ -105,7 +105,7 @@ flowchart TB
 
 <CardGrid>
   <LinkCard
-    title="理解 Ja 0.3.5 架构与 8 条不变量"
+    title="理解 Ja 0.3.6 架构与 8 条不变量"
     description="模块边界、能力优先包结构与核心心智模型。"
     href="/ja-docs/guide/what-is-ja/"
   />
@@ -142,5 +142,5 @@ flowchart TB
 </CardGrid>
 
 :::note[版本说明]
-本站点完整对应 **Ja 0.3.5**（18 个 Maven Reactor 工程 / 17 个子模块，4 大正交分层）。如果你正在从早期版本迁移，请参阅 [变更日志与 v0.3.5 升级指南](/reference/changelog)。
+本站点完整对应 **Ja 0.3.6**（19 个 Maven Reactor 工程 / 18 个子模块，4 大正交分层）。如果你正在从早期版本迁移，请参阅 [变更日志与 v0.3.6 升级指南](/reference/changelog)。
 :::

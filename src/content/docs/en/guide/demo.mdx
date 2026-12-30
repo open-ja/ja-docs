@@ -1,13 +1,13 @@
 ---
 title: Reference App (ja-agent-demo)
-description: Full-stack reference application built with Ja 0.3.5, Spring Boot 3.5, React 19, and livekit-agents-java 0.1.3—demonstrating durable text agents, HITL approvals, multimodal runs, sub-runs, and an isolated LiveKit realtime voice mode.
+description: Full-stack reference application built with Ja 0.3.6, Spring Boot 3.5, React 19, and livekit-agents-java 0.1.3—demonstrating durable text agents, HITL approvals, multimodal runs, sub-runs, and an isolated LiveKit realtime voice mode.
 ---
 
 {/* @author kongweiguang */}
 
 import { Card, CardGrid, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
 
-**[ja-agent-demo](https://github.com/open-ja/ja-agent-demo)** is the official full-stack reference application under OpenJa (Apache-2.0). Built with **Java 21 + Spring Boot 3.5 + React 19 + Vite**, it integrates the real **Ja 0.3.5** runtime and **`livekit-agents-java 0.1.3`** so you can explore Ja's production patterns hands-on in minutes.
+**[ja-agent-demo](https://github.com/open-ja/ja-agent-demo)** is the official full-stack reference application under OpenJa (Apache-2.0). Built with **Java 21 + Spring Boot 3.5 + React 19 + Vite**, it integrates the real **Ja 0.3.6** runtime and **`livekit-agents-java 0.1.3`** so you can explore Ja's production patterns hands-on in minutes.
 
 :::tip[Repository & Zero-Credential Mode]
 GitHub repository: [https://github.com/open-ja/ja-agent-demo](https://github.com/open-ja/ja-agent-demo)
@@ -46,14 +46,15 @@ No LLM API key is required to get started—the built-in `demo-sim` mode simulat
 ```mermaid
 flowchart TB
     subgraph FE["Frontend Studio (React 19 + Vite + TypeScript)"]
-        ChatUI["Text Chat Workspace (Tree Sessions · Dual-Cursor SSE · HITL Drawer · Inspector)"]
+        ChatUI["Text Chat Workspace (Tree Sessions · Dual-Cursor SSE · HITL Drawer · Deferred Badges · ProtocolPlayground)"]
         VoiceUI["Realtime Voice Mode (livekit-client · Aura/Bar Stage · Live Captions · Tool Pills)"]
     end
 
     subgraph BE["Backend Service (Spring Boot 3.5 · Java 21 · :8088)"]
         RestSSE["/api/v1/* (POST /runs · GET /events · HITL · Sub-runs · Hot Config Swap)"]
+        CompatAPI["/api/v1/compat/* (OpenAI · Anthropic · Gemini · AG-UI 1.0 · Vercel AI SDK v1)"]
         VoiceAPI["/api/v1/voice/* (JWT Signer · Room Gateway · JaVoiceLlmBridge · Speech Sanitizer)"]
-        Runtime["Ja 0.3.5 AgentRuntime (RunEngine · Guardrails · 3-Tier Compaction · CostEstimator)"]
+        Runtime["Ja 0.3.6 AgentRuntime (RunEngine · tool_search BM25 · Guardrails · 3-Tier Compaction · CostEstimator)"]
         LKAgent["livekit-agents-java 0.1.3 (Silero VAD · Smart Turn v3 · RoomIO)"]
     end
 
@@ -64,7 +65,9 @@ flowchart TB
     end
 
     ChatUI <--> RestSSE
+    ChatUI <--> CompatAPI
     RestSSE <--> Runtime
+    CompatAPI <--> Runtime
     VoiceUI <--> VoiceAPI
     VoiceUI <--> LK
     VoiceAPI <--> LKAgent
@@ -91,6 +94,12 @@ flowchart TB
   </Card>
   <Card title="Isolated LiveKit Realtime Voice Mode" icon="comment-alt">
     Powered by <code>livekit-agents-java 0.1.3</code> + <code>livekit-rtc 0.1.3</code> with Silero VAD and Smart Turn v3: full-duplex speech, instant barge-in, synchronized captions, live tool pills, and an Aura / Bar audio stage completely isolated from text sessions.
+  </Card>
+  <Card title="Deferred Tool Search (tool_search + BM25)" icon="magnifier">
+    Enables <code>ja.agent.tool-search.enabled=true</code> with <code>DemoDeferredTools</code> (<code>lookup_invoice</code>, <code>inspect_service_health</code>, <code>query_support_ticket</code>, <code>get_sla_policy</code>); Capabilities Inspector displays <strong>Deferred</strong> grouping badges and <code>ToolCallCard</code> renders dedicated <code>tool_search</code> discovery cards.
+  </Card>
+  <Card title="5 Protocol Compat Endpoints & ProtocolPlayground" icon="laptop">
+    Wires <code>ja-protocol</code> and <code>ProtocolSseBridge</code> to expose all 5 <code>/api/v1/compat/*</code> endpoints (OpenAI Chat, Anthropic Messages, Google Gemini, AG-UI 1.0, Vercel AI SDK v1), paired with the in-browser <strong>ProtocolPlayground</strong> for live streaming tests and one-click code snippets.
   </Card>
   <Card title="Hot Config Swap & Offline Demo Mode" icon="setting">
     Hot-swap between OpenAI Completions / Responses, Anthropic, Google Gemini, DeepSeek, local Magpie, or offline <code>demo-sim</code> via <code>PUT /api/v1/config</code>—API keys stay memory-only and are never echoed back.
@@ -173,6 +182,7 @@ ja-agent-demo/
 | Sessions & Tree | `GET/POST /api/v1/sessions`, `GET .../tree`, `POST .../branch`, `POST .../compact` | Multi-session CRUD, tree branching, and manual context compaction |
 | Runs & SSE | `POST /api/v1/sessions/{sid}/runs`, `GET .../runs/{rid}/events` | Idempotent run start (JSON or multipart attachments) and reconnectable dual-cursor SSE |
 | Commands & HITL | `POST .../commands`, `GET/POST .../suspension`, `GET/POST .../outcomes` | Durable commands, HITL approval / `ask_user` responses, and `OUTCOME_UNKNOWN` resolution |
+| Protocol Compat Gateway | `POST /api/v1/compat/{openai/chat/completions, anthropic/messages, gemini/generate, agui/run, aisdk/chat}` | Exposes all 5 wire protocols via `ja-protocol` + `ProtocolSseBridge` (testable live in `ProtocolPlayground`) |
 | Sub-runs & Metrics | `GET/POST .../children`, `GET /api/v1/observability/summary`, `GET /api/v1/mcp/servers` | Delegated sub-run tracking, 37 Micrometer metrics summary, and MCP server tools |
 | Realtime Voice (Isolated) | `GET /api/v1/voice/status`, `POST/DELETE /api/v1/voice/sessions`, `POST .../interrupt`, `POST .../say` | Voice pipeline health probe, isolated LiveKit rooms, instant barge-in, and text/echo triggers |
 

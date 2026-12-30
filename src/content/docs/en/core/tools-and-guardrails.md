@@ -273,7 +273,7 @@ var flatSearchTool = Tools.define(
 3. **Custom `AgentTool` SPI**: implement `AgentTool` directly to customize `origin()` or include external environment/policy digests in `environmentFingerprint()` (prevents approval drift across policy changes).
 
 :::tip[Never guess tool source from name prefixes: use sealed `ToolOrigin`]
-Every Ja 0.3.5 tool exposes a strongly typed sealed **`ToolOrigin`** via `AgentTool.origin()`:
+Every Ja 0.3.6 tool exposes a strongly typed sealed **`ToolOrigin`** via `AgentTool.origin()`:
 - `ToolOrigin.Local`: host JVM `@JaTool` or `Tools.define` tool;
 - `ToolOrigin.Extension`: tool registered by an `AgentExtension` (e.g. Skills, Workspace);
 - `ToolOrigin.Mcp`: remote MCP tool bridged by `McpExtension`.
@@ -291,6 +291,8 @@ Every Ja 0.3.5 tool exposes a strongly typed sealed **`ToolOrigin`** via `AgentT
 | `target` (`ToolFlags.executionTarget`) | `HOST` | `HOST` runs inside the JVM; `EXTERNAL` suspends with `SuspensionKind.EXTERNAL_CALL` for client/remote worker execution |
 | `returnDirect` | `false` | Returns directly as the final answer when every call in the batch succeeds with `returnDirect = true` |
 | `replayPolicy` | `NEVER` | `SAFE` (replayable on crash) or `NEVER` (transitions to `OUTCOME_UNKNOWN` when ambiguous) |
+| `deferred` | `false` | When `true`, omitted from the initial tool list and loaded on demand via built-in `tool_search` |
+| `tags` | `{}` | Optional discovery tags that boost `tool_search` (BM25) ranking |
 
 **Batch concurrency rule**: `ToolBatchExecutor` runs on virtual threads in parallel **only** when `ToolExecutionPolicy.mode() == PARALLEL` and **every executable tool in the batch has `concurrencySafe = true`** (bounded by `maxConcurrent`). If any executable tool sets `concurrencySafe = false`, the entire batch runs sequentially. In both modes, **results always commit in original assistant order**.
 
@@ -350,7 +352,8 @@ ToolGuardrail refundGuardrail = (ctx, tool, args) -> {
 | `afterToolCall(ToolCallContext, AgentTool, JsonObject, ToolResult)` | `EXECUTE_TOOLS` (before pruning) | Result sanitization, audit metadata |
 | `afterTurn(TurnContext)` | `FINALIZE_TURN` | Return `Optional<TurnDecision>` to continue or stop |
 
-- `ContextContributor` lives in **`io.github.kongweiguang.ja.agent.middleware`**, suited for dynamic per-turn prompt fragments (e.g. tenant-scoped Skills directories).
+- `ContextContributor` lives in **`io.github.kongweiguang.ja.agent.middleware`**, suited for dynamic per-turn prompt fragments (e.g. tenant-scoped Skills directories or external long-term memory such as Mem0 / ReMe / custom tables).
+- **`TurnContext` query input & configurable timeout**: `TurnContext` exposes immutable **`turnInputMessages()`** and **`latestUserText()`** (joining non-blank text blocks of the latest `UserMessage` in order) so memory/retrieval contributors can inspect active user intent out of the box. Configure per-turn contributor timeout via **`Ja.agent().contributorTimeout(Duration)`** (or starter **`ja.agent.context.contributor-timeout`**, default `5s`).
 - Use `TurnPlanner` to switch models, tool allowlists, or cache policies per turn.
 
 ```java
@@ -386,8 +389,10 @@ AgentMiddleware auditMiddleware = new AgentMiddleware() {
     }
 };
 
-ContextContributor tenantFacts = (turnContext, cancellation) -> {
-    String note = "Current tenant: " + turnContext.sessionKey().tenantId();
+ContextContributor memoryFacts = (turnContext, cancellation) -> {
+    String query = turnContext.latestUserText().orElse("");
+    String note = "Current tenant: " + turnContext.sessionKey().tenantId()
+            + (query.isEmpty() ? "" : "; active query: " + query);
     return CompletableFuture.completedFuture(List.of(
             new ContextContribution("tenant-facts", note, 50, 256, turnContext.sessionKey().tenantId())));
 };
@@ -397,7 +402,7 @@ ContextContributor tenantFacts = (turnContext, cancellation) -> {
 
 ## 4. Input/Output Content Guardrails (`InputGuardrail` & `OutputGuardrail`)
 
-Alongside tool-call guardrails, Ja `0.3.5` provides **`InputGuardrail`** and **`OutputGuardrail`** SPIs with built-in implementations (`PromptInjectionGuardrail`, `PiiRedactionGuardrail`, `ContentLengthGuardrail`) configured via `ja.agent.guardrail.*` (disabled by default):
+Alongside tool-call guardrails, Ja `0.3.6` provides **`InputGuardrail`** and **`OutputGuardrail`** SPIs with built-in implementations (`PromptInjectionGuardrail`, `PiiRedactionGuardrail`, `ContentLengthGuardrail`) configured via `ja.agent.guardrail.*` (disabled by default):
 
 - `prompt-injection-enabled` (`true`), `prompt-injection-mode` (`BLOCK`);
 - `pii-redaction-enabled` (`true`): bidirectional PII/credential redaction;
@@ -406,3 +411,74 @@ Alongside tool-call guardrails, Ja `0.3.5` provides **`InputGuardrail`** and **`
 ## 5. Large Output Offloading (`BlobToolOutputStore` + `read_tool_output`)
 
 `DefaultToolOutputProjector` caps individual tool outputs at **64 KiB / 2,000 lines**, applying UTF-8-safe `head + tail` truncation so huge query results cannot blow out the context window. When `ja.agent.tool-output.offload.enabled=true`, `OffloadingToolOutputProjector` persists oversized outputs to a `ToolOutputStore` (use stateless **`BlobToolOutputStore`** on top of `AttachmentBlobStore` for multi-replica deployments) and exposes **`ReadToolOutputTool`** (`read_tool_output`, marked **`prunable = false`**) so models can page (up to `500` lines) or search literal substrings (up to `200` matches). Mark full-document tools (like `read_skill` or `read_file`) with **`prunable = false`** to opt out of Tier-1 pruning.
+
+---
+
+## 6. Deferred Tool Search & Prompt Cache Prefix Protection
+
+When an agent registers dozens or hundreds of local and MCP tools, sending every tool schema on turn 1 inflates prompt tokens and degrades tool selection accuracy. Ja provides zero-dependency **Deferred Tool Search**:
+
+### 6.1 Marking Deferred Tools & Enabling `ToolSearchOptions`
+
+- **Local `@JaTool`**: set `deferred = true` and optional discovery `tags = {...}`;
+- **MCP servers**: use `McpServerConfig.withDeferTools(true)` (or `McpServerConfig.builder(...).deferTools(true)`) to defer an entire remote MCP server catalog;
+- **Enable discovery**: configure `.toolSearch(ToolSearchOptions.defaults())` on `AgentRuntime.Builder` (or `ja.agent.tool-search.enabled: true` in starters).
+
+```java
+import io.github.kongweiguang.ja.agent.AgentRuntime;
+import io.github.kongweiguang.ja.agent.Ja;
+import io.github.kongweiguang.ja.agent.tool.JaParam;
+import io.github.kongweiguang.ja.agent.tool.JaTool;
+import io.github.kongweiguang.ja.agent.tool.search.Bm25ToolSearchStrategy;
+import io.github.kongweiguang.ja.agent.tool.search.ToolSearchOptions;
+import io.github.kongweiguang.ja.mcp.McpExtension;
+import io.github.kongweiguang.ja.mcp.McpServerConfig;
+import java.net.URI;
+
+public class CrmTools {
+    @JaTool(
+            name = "create_support_ticket",
+            description = "Create a customer support ticket and assign a queue",
+            deferred = true,
+            tags = {"crm", "ticket", "support"})
+    public String createTicket(@JaParam(description = "Ticket title") String title) {
+        return "created:" + title;
+    }
+}
+
+McpServerConfig crmMcp = McpServerConfig.http("crm", URI.create("https://mcp.example.com/crm"))
+        .withDeferTools(true);
+
+AgentRuntime runtime = Ja.agent()
+        .model(model)
+        .toolsFromObject(new CrmTools())
+        .extension(new McpExtension(crmMcp))
+        .toolSearch(ToolSearchOptions.builder()
+                .enabled(true)
+                .defaultLimit(8)     // default 8, capped by maxLimit
+                .maxLimit(20)        // default 20
+                .strategy(Bm25ToolSearchStrategy.defaults())
+                .build())
+        .build();
+```
+
+### 6.2 Pure-JDK BM25 Engine & Custom `ToolSearchStrategy`
+
+The default **`Bm25ToolSearchStrategy`** runs on pure JDK 21 with zero external dependencies:
+- **Identifier & CJK tokenization**: splits camelCase/snake_case/namespace identifiers (`getOrderById`, `mcp__crm__get_order`), applies lightweight English stop-word/plural normalization, and indexes **CJK unigrams and bigrams** for Chinese/Japanese/Korean queries;
+- **Schema indexing**: indexes `name`, `origin`, `tags`, `description`, and `parametersSchema` properties with depth and cycle guards;
+- **Deterministic ranking**: (1) exact name/suffix match DESC → (2) distinct query term coverage DESC → (3) field-weighted Okapi BM25 (`name × 3.0`, `tags × 2.0`, `origin × 0.5`, `k1=1.2, b=0.75`) DESC → (4) lexicographic tool name ASC;
+- Plug in any custom **`ToolSearchStrategy`**; built-in **`ToolSearchTool`** (`tool_search`) strictly allowlist-filters strategy output against the run's pre-authorized candidate pool so custom strategies can never escalate access.
+
+### 6.3 Core Invariants: Prompt Cache Prefix, `AccessScope` Intersection & Recovery
+
+1. **Prompt Cache stable prefix anchoring**:
+   - When at least one authorized deferred tool exists, visible tools are partitioned strictly as **`[eager non-deferred tools (incl. static-description tool_search), alphabetical]` + `[discovered deferred tools, appended in first-discovery order]`**—newly loaded tools never shift the eager prefix;
+   - When zero deferred tools exist in the authorized catalog, `tool_search` is hidden automatically (zero extra token overhead);
+   - On Anthropic (`AnthropicMessagesProvider`), when `cacheTools` is enabled and dynamic tools are appended, `cache_control` anchors on the last eager tool via `stableToolPrefixCount` so prompt cache hits stay warm across turns.
+2. **Fail-closed `AccessScope` intersection**:
+   - Every turn exposes only `RunCheckpoint.discoveredTools ∩ active AccessScope`; tightening permissions strips previously discovered tools automatically;
+   - If the model speculatively invokes an authorized-but-unloaded deferred tool, `ToolBatchPreflight` returns a self-correcting error instructing it to call `tool_search`; unauthorized tools continue receiving standard denial without leaking existence.
+3. **Zero-DDL checkpoint recovery (`RunCheckpoint.discoveredTools`)**:
+   - When a `tool_search` batch commits, discovered names are merged into `RunCheckpoint.discoveredTools` in the same atomic transaction (backward-compatible JSON codec, **zero JDBC DDL changes**);
+   - Discovered tools survive HITL suspension, process crashes/restarts, and context compaction.

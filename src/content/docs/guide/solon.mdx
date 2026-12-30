@@ -15,7 +15,7 @@ description: 使用 ja-solon-starter 接入 Solon 4.1，包含统一 ja.storage.
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-solon-starter</artifactId>
-    <version>0.3.5</version>
+    <version>0.3.6</version>
   </dependency>
 
   <!-- 可选：仅当需要暴露 Solon SSE 端点时引入 -->
@@ -29,21 +29,21 @@ description: 使用 ja-solon-starter 接入 Solon 4.1，包含统一 ja.storage.
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-skills</artifactId>
-    <version>0.3.5</version>
+    <version>0.3.6</version>
   </dependency>
 
   <!-- 可选：生产多节点 JDBC 持久化（配合 ja.storage.mode: jdbc） -->
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-store-jdbc</artifactId>
-    <version>0.3.5</version>
+    <version>0.3.6</version>
   </dependency>
 </dependencies>
 ```
 
 ## 2. 配置 `app.yml`
 
-Solon Starter 通过 `JaPropertiesBinder` 做显式属性绑定，同时兼容 **kebab-case**（如 `max-turns`）与 **camelCase**（如 `maxTurns`），支持时长简写（`ms` / `s` / `m` / `h` / `d` 以及 ISO-8601 `PT...`）和逗号分隔列表，完整支持统一 **`ja.storage.*`**（`mode: auto | jdbc | local | ephemeral`、`local.dir`、`jdbc.auto-install-schema`）、`ja.agent.guardrail.*`、`ja.agent.tool-output.offload.*`、`ja.agent.blob.s3.*`、`ja.agent.redis.*`、`model.base-url`、`model.temperature`、`http.*`、`pending-queue.*`、`budget.cost-policy`、`sse.max-timeout` 与三态 `auto-recovery`：
+Solon Starter 通过 `JaPropertiesBinder` 做显式属性绑定，同时兼容 **kebab-case**（如 `max-turns`）与 **camelCase**（如 `maxTurns`），支持时长简写（`ms` / `s` / `m` / `h` / `d` 以及 ISO-8601 `PT...`）和逗号分隔列表，完整支持统一 **`ja.storage.*`**（`mode: auto | jdbc | local | ephemeral`、`local.dir`、`jdbc.auto-install-schema`）、`ja.agent.guardrail.*`、`ja.agent.tool-output.offload.*`、`ja.agent.tool-search.*`、`ja.agent.context.contributor-timeout`、`ja.agent.protocol.*`、`ja.agent.blob.s3.*`、`ja.agent.redis.*`、`model.base-url`、`model.temperature`、`http.*`、`pending-queue.*`、`budget.cost-policy`、`sse.max-timeout` 与三态 `auto-recovery`：
 
 ```yaml
 ja:
@@ -83,6 +83,16 @@ ja:
       buffer-size: 256
       heartbeat-interval: 15s
       max-timeout: 10m
+    tool-search:
+      enabled: false
+      default-limit: 8
+      max-limit: 20
+    context:
+      contributor-timeout: 5s
+    protocol:
+      enabled: true
+      allow-remote-media-urls: false
+      max-inline-bytes: 20971520
 ```
 
 :::caution[第三方厂商必须显式配置 `base-url`]
@@ -184,20 +194,20 @@ public class RunController {
 ```
 
 :::caution[不要混用 Spring 的 `SseEmitter`]
-在 Solon 应用中，请确认导入的是 **`org.noear.solon.web.sse.SseEmitter`** 与 **`io.github.kongweiguang.ja.solon.web.AgentSseBridge`**。与 Spring Boot 版一致，SSE 断线或超时只会解除订阅，绝不会取消后台运行中的 `AgentRun`。
+在 Solon 应用中，请确认导入的是 **`org.noear.solon.web.sse.SseEmitter`** 与 **`io.github.kongweiguang.ja.solon.web.AgentSseBridge`**（若引入了 `ja-protocol`，还可直接注入镜像的 **`io.github.kongweiguang.ja.solon.web.ProtocolSseBridge`** 与 `ProtocolAdapterRegistry` 暴露多协议 SSE 端点，详见 [多协议转接器](/integrations/protocol)）。与 Spring Boot 版一致，SSE 断线或超时只会解除订阅，绝不会取消后台运行中的 `AgentRun`。
 :::
 
 ## 4. 插件生命周期、Bean 收集与优雅关闭
 
 `JaSolonPlugin` 在 `Constants.LF_IDX_PLUGIN_BEAN_BUILD` 生命周期阶段完成装配，保证业务 `@Configuration` / `@Bean` / `@Component` 声明优先于 Starter 默认值，并自动装配 `ModelRouteResolver`、可选 `ObservabilityMiddleware` + `operationalMetrics` 及 `OtelExecutionTraceBridge`：
 
-- **可覆盖的单例 Bean**：`AgentStore`、`CredentialResolver`、`RetryPolicy`、`HttpTransport`、`ProviderRegistry`、`LiveEventChannel`、`TurnPlanner`、`ModelRouter`、`CostEstimator`、`ExecutionTraceBridge`、`TokenEstimator`、`SummaryGenerator`、`CompactionStrategy`、`ApprovalPolicy`、`SubRunPolicy`、`Clock`。
-- **自动收集的多实例 Bean**：`ModelProvider`、`RunProfile`、`AgentTool`、`@JaTool` 组件、`AgentExtension`、`AgentMiddleware`、`ToolGuardrail`、`ContextContributor`、`PromptSection`、`OutputContract<?>`、`AgentRuntimeCustomizer`。
+- **可覆盖的单例 Bean**：`AgentStore`、`CredentialResolver`、`RetryPolicy`、`HttpTransport`、`ProviderRegistry`、`LiveEventChannel`、`TurnPlanner`、`ModelRouter`、`CostEstimator`、`ExecutionTraceBridge`、`TokenEstimator`、`SummaryGenerator`、`CompactionStrategy`、`ToolSearchStrategy`、`ApprovalPolicy`、`SubRunPolicy`、`Clock`。
+- **自动收集的多实例 Bean**：`ModelProvider`、`RunProfile`、`AgentTool`、`@JaTool` 组件、`AgentExtension`、`AgentMiddleware`、`ToolGuardrail`、`ContextContributor`、`PromptSection`、`OutputContract<?>`、`ProtocolAdapter`、`AgentRuntimeCustomizer`。
 - **优雅关闭（LIFO）**：Solon 容器停止时，插件按后进先出顺序幂等关闭所有由 Starter 创建的资源（`AgentSseBridge` → `AgentRuntime` → `OkHttpTransport`）。
 
 ### 宿主自定义扩展配置示例
 
-使用下例前请在依赖中加入可选的 `io.github.kongweiguang:ja-skills:0.3.5`（Solon Starter 本身不传递该扩展模块）：
+使用下例前请在依赖中加入可选的 `io.github.kongweiguang:ja-skills:0.3.6`（Solon Starter 本身不传递该扩展模块）：
 
 ```java
 import io.github.kongweiguang.ja.skills.SkillsExtension;

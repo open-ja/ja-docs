@@ -5,7 +5,7 @@ description: 37 low-cardinality Micrometer metrics (including 7 live operational
 
 <!-- @author kongweiguang -->
 
-`ja-observability` turns all 27 `AgentEvent` types and core operational signals into **37 low-cardinality Micrometer metrics** (30 event metrics + 7 live operational metrics), **7 Micrometer `Observation` spans** (with OpenTelemetry `gen_ai.*` semantic conventions), and optional **W3C Trace Context virtual-thread propagation (`OtelExecutionTraceBridge`)**.
+`ja-observability` turns all 31 `AgentEvent` types and core operational signals into **37 low-cardinality Micrometer metrics** (30 event metrics + 7 live operational metrics), **7 Micrometer `Observation` spans** (with OpenTelemetry `gen_ai.*` semantic conventions), and optional **W3C Trace Context virtual-thread propagation (`OtelExecutionTraceBridge`)**.
 
 ## 1. Dependencies & Complete Wiring
 
@@ -13,7 +13,7 @@ description: 37 low-cardinality Micrometer metrics (including 7 live operational
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-observability</artifactId>
-  <version>0.3.5</version>
+  <version>0.3.6</version>
 </dependency>
 ```
 

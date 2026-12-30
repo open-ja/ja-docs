@@ -13,7 +13,7 @@ description: Integrate external tools via Streamable HTTP and stdio MCP clients 
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-mcp</artifactId>
-  <version>0.3.5</version>
+  <version>0.3.6</version>
 </dependency>
 ```
 
@@ -25,7 +25,7 @@ import io.github.kongweiguang.ja.mcp.McpServerConfig;
 import java.net.URI;
 
 McpExtension mcp = new McpExtension(
-        new McpServerConfig("docs", URI.create("https://mcp.example.com/mcp")));
+        McpServerConfig.http("docs", URI.create("https://mcp.example.com/mcp")));
 mcp.onSnapshotChanged(() -> System.out.println("MCP tool snapshot refreshed"));
 
 try (AgentRuntime runtime = Ja.agent()
@@ -56,6 +56,10 @@ try (AgentRuntime runtime = Ja.agent()
 | `requiresApproval` | **`true`** | Safe default: remote tools require explicit human approval |
 | `toolPrefix` | `null` | `<prefix>_<tool>` if non-blank, else `mcp_<id>_<tool>` |
 | `includeUserInSessionScope` | `false` | Whether to partition remote sessions by `userId` |
+| `deferTools` | `false` | Whether tools from this MCP server start deferred for on-demand discovery via `tool_search` (`McpServerConfig.builder(id, uri).deferTools(true).build()` or `withDeferTools(true)`) |
+| `trustReadOnlyAnnotations` | `false` | Fail-closed default; only trusts remote **`McpToolAnnotations`** `readOnlyHint` when opted in and `destructiveHint` is not `true` |
+
+Advisory tool hints parsed from MCP descriptors are exposed as **`McpToolAnnotations(title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint)`** (`McpToolAnnotations.EMPTY` when absent). Per the MCP specification, annotations are untrusted server-supplied hints rather than security guarantees: `McpToolAdapter` remains fail-closed by default and maps `readOnlyHint = true` to `ToolFlags.readOnly` only when `trustReadOnlyAnnotations = true` and `destructiveHint` is not `true`.
 
 `StdioMcpTransport` provides shell-injection-free local subprocess JSON-RPC 2.0 transport with **write timeout and cancellation**, **per-frame byte caps**, a bounded redacted `stderrDiagnostics()` ring buffer, and **`environmentFingerprint()`** (length-prefixed SHA-256 over transport type, argv, normalized workdir, sorted env keys with hashed values, and optional `environmentRevision`; excludes PID/generation/timeout).
 

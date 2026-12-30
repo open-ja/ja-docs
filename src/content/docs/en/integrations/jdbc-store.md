@@ -13,7 +13,7 @@ Switch to **`JdbcAgentStore`** when your agent requires **multi-replica HA deplo
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-store-jdbc</artifactId>
-  <version>0.3.5</version>
+  <version>0.3.6</version>
 </dependency>
 ```
 
@@ -46,7 +46,7 @@ ja:
 
 ## 2. Schema Version Table + 11 `ja_*` Store Tables (12 Total)
 
-Ja `0.3.5` defines **12 tables** (`ja_schema_version` + 11 store tables) partitioned by composite key prefix `(tenant_id, user_id, session_id)` with `ON DELETE CASCADE` and **zero database BLOB columns** (binary payloads live in `AttachmentBlobStore` — see [Storage & Blob Stores](/en/integrations/storage-and-blobs)):
+Ja `0.3.6` defines **12 tables** (`ja_schema_version` + 11 store tables) partitioned by composite key prefix `(tenant_id, user_id, session_id)` with `ON DELETE CASCADE` and **zero database BLOB columns** (binary payloads live in `AttachmentBlobStore` — see [Storage & Blob Stores](/en/integrations/storage-and-blobs)):
 
 | # | Table | Responsibility |
 | --- | --- | --- |
@@ -56,8 +56,8 @@ Ja `0.3.5` defines **12 tables** (`ja_schema_version` + 11 store tables) partiti
 | 3 | `ja_attachment` | Multimodal attachment metadata (`sha256`, `size_bytes`, `storage_key` — zero DB BLOBs) |
 | 4 | `ja_operation` | Idempotency keys and request fingerprint binding |
 | 5 | `ja_run` | Run state machine, lease fence, sub-run lineage, Profile snapshot, accounting JSON, scalar `estimated_cost_currency` / `estimated_cost_amount` (`idx_ja_run_cost`) |
-| 6 | `ja_checkpoint` | Latest single-row checkpoint per run |
-| 7 | `ja_tool_intent` | Tool intent and outcome ledger (`execution_key` unique) |
+| 6 | `ja_checkpoint` | Latest single-row checkpoint per run: `(tenant_id, user_id, session_id, run_id, revision, payload_json, updated_at_ms)` |
+| 7 | `ja_tool_intent` | Tool intent and outcome ledger (`execution_key` unique, with dedicated nullable `projected_result_json` and `NOT NULL tool_origin_json`) |
 | 8 | `ja_suspension` | Unified suspension batch header (`suspension_state`, `ready_at_ms`) |
 | 9 | `ja_suspension_item` | Suspension item request, decision, kind (`APPROVAL`, `USER_INPUT`, `CHILD_WAIT`, `EXTERNAL_CALL`), and expiry |
 | 10 | `ja_run_event` | Persisted milestone journal (never stores high-frequency token deltas) |
@@ -68,7 +68,7 @@ Ja `0.3.5` defines **12 tables** (`ja_schema_version` + 11 store tables) partiti
 | Database | CI-Tested Version | Large JSON / Text Column | Key Requirement |
 | --- | --- | --- | --- |
 | PostgreSQL | **16** | `TEXT` (compatible with `jsonb`) | Recommended primary production DB; supports `FOR UPDATE SKIP LOCKED` |
-| MySQL | **8.4** | `LONGTEXT` | **Enforces `utf8mb4_0900_bin` (`NO PAD`)**; supports `FOR UPDATE SKIP LOCKED` |
+| MySQL | **8+ (CI: 8.4)** | `LONGTEXT` | **Targets MySQL 8+ only** (`ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin`, **no MariaDB support**); supports `FOR UPDATE SKIP LOCKED` |
 | H2 | **2.3** | `CLOB` | Ideal for local dev and in-memory tests |
 
 ## 4. Concurrency, Cost Queries & Recovery Notes

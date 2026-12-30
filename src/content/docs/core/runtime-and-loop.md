@@ -1,11 +1,11 @@
 ---
 title: 运行时、双层循环与事件体系
-description: 深入理解 Ja 0.3.5 的 6 阶段 RunEngine、双队列机制、两阶段优雅 drain()、CostPolicy、PendingQueuePolicy 与 27 种事件协议。
+description: 深入理解 Ja 0.3.6 的 6 阶段 RunEngine、双队列机制、两阶段优雅 drain()、CostPolicy、PendingQueuePolicy 与 31 种事件协议及 WireEventTranslator。
 ---
 
 <!-- @author kongweiguang -->
 
-本页沿着一次用户请求的完整生命周期，讲透 Ja 核心运行时的四个支柱：**对象生命周期与优雅排空**、**Pi 双层循环与 6 阶段 `RunEngine`**、**多配置路由与运行治理**，以及**27 种类型化事件与权威交付协议（`REPLAY | LIVE`）**。
+本页沿着一次用户请求的完整生命周期，讲透 Ja 核心运行时的四个支柱：**对象生命周期与优雅排空**、**Pi 双层循环与 6 阶段 `RunEngine`**、**多配置路由与运行治理**，以及**31 种类型化事件、权威交付协议（`REPLAY | LIVE`）与 `WireEventTranslator`**。
 
 ## 1. 核心对象与职责边界
 
@@ -35,7 +35,7 @@ flowchart TB
 
 ### `RuntimeState` 与两阶段优雅排空（`drain`）
 
-Ja 0.3.5 明确建模运行时生命周期状态机 **`RuntimeState`**：`RUNNING` → `DRAINING` → `CLOSING` → `CLOSED`。在 Kubernetes 滚动发版时，先调用 `runtime.drain(Duration)` 停止受理新运行并等待活跃执行段收敛，再执行 `close()`：
+Ja 0.3.6 明确建模运行时生命周期状态机 **`RuntimeState`**：`RUNNING` → `DRAINING` → `CLOSING` → `CLOSED`。在 Kubernetes 滚动发版时，先调用 `runtime.drain(Duration)` 停止受理新运行并等待活跃执行段收敛，再执行 `close()`：
 
 ```java
 import io.github.kongweiguang.ja.agent.run.DrainResult;
@@ -48,7 +48,7 @@ runtime.close();
 
 ## 2. Pi 双层循环与 6 阶段 `RunEngine`
 
-无论是一次新请求、HITL 审批恢复、子任务唤醒还是节点崩溃后的自动恢复，Ja 0.3.5 中的一切推进都收敛到同一个确定性状态机 **`RunEngine.advance(...)`**。
+无论是一次新请求、HITL 审批恢复、子任务唤醒还是节点崩溃后的自动恢复，Ja 0.3.6 中的一切推进都收敛到同一个确定性状态机 **`RunEngine.advance(...)`**。
 
 ```mermaid
 flowchart TD
@@ -146,7 +146,7 @@ PendingQueuePolicy queuePolicy = PendingQueuePolicy.defaults(); // 64 items, 2 M
 
 ### 动态版本化 `RunProfile`、`AccessScope` 与 `ProfileCeiling`
 
-Ja 0.3.5 将应用级共享基础设施（`AgentRuntime`）与动态不可变 Agent 定义（`RunProfile`）彻底解耦，支持纯动态模式（仅配置 `profileResolver(...)` 即可构建 `AgentRuntime`，无需静态默认模型或 Profile）：
+Ja 0.3.6 将应用级共享基础设施（`AgentRuntime`）与动态不可变 Agent 定义（`RunProfile`）彻底解耦，支持纯动态模式（仅配置 `profileResolver(...)` 即可构建 `AgentRuntime`，无需静态默认模型或 Profile）：
 
 - **`RunProfileResolver` & `InMemoryRunProfileRegistry`**：统一按 `(SessionKey, profileId)` 解析活跃定义，并按 `(version, expectedFingerprint)` 解析历史版本供恢复使用；`InMemoryRunProfileRegistry` 使用原子不可变快照、同版本不可变校验及租户 tombstone（防撤权后回退到全局 Profile）。
 - **三态 `AccessScope`（fail-closed）**：显式区分 `ALL` / `NONE` / `ONLY(ids)`（`only(Set.of())` 归一化为 `NONE`，已移除不安全的 `fromLegacyAllowlist`），彻底杜绝“撤销最后一个工具反而变成全放行”。
@@ -162,28 +162,31 @@ Ja 0.3.5 将应用级共享基础设施（`AgentRuntime`）与动态不可变 Ag
 | `.outputContract(OutputContract<?>)` | 空 | 预注册契约（跨进程重启恢复必填） |
 | `.systemPrompt(String)` / `.promptSection(name, order, content)` | 空 | 基础系统提示词与有序提示词分段 |
 | `.tool(AgentTool)` / `.toolsFromObject(Object)` | 空 | 注册编程式或 `@JaTool` 工具 |
-| `.extension(AgentExtension)` | 空 | 挂载 MCP / Skills / Workspace 等扩展 |
+| `.extension(AgentExtension)` | 空 | 挂载 MCP / Skills / Sandbox 等扩展 |
+| `.toolSearch(ToolSearchOptions)` | 关闭 | 开启延迟工具搜索（内置 `tool_search` 与纯 JDK 字段加权 `Bm25ToolSearchStrategy`） |
+| `.contributorTimeout(Duration)` | `5s` | 每轮 `ContextContributor`（如外部长期记忆检索）的超时上限 |
 | `.middleware(AgentMiddleware)` / `.operationalMetrics(...)` | 空 | 挂载中间件与 7 项实时运维指标 |
 | `.budget(RunBudget)` / `.loopGuardPolicy(...)` / `.admissionPolicy(...)` | 见上表 | 预算、死循环与并发准入治理 |
 | `.autoRecovery(boolean)` / `.recoveryInterval(Duration)` | `false` / `30s` | 后台崩溃恢复扫描器 |
 | `.executingClaimLease(Duration)` / `.shutdownTimeout(Duration)` | `5m` / `5s`（Starter 为 `60s` / `15s`） | 执行租约与优雅关闭超时 |
 
-## 6. 27 种 `AgentEvent` 与权威交付协议
+## 6. 31 种 `AgentEvent`、权威交付协议与 `WireEventTranslator`
 
-Ja 将运行过程中的所有可观测事实建模为 `sealed interface AgentEvent`，共 **27 个不可变 Record**。除高频增量 `MessageDelta` 与 `ToolExecutionUpdate` 外，其余 **25 种均为持久化里程碑（`isMilestone() == true`）**。
+Ja 将运行过程中的所有可观测事实建模为 `sealed interface AgentEvent`，共 **31 个不可变 Record**。除 3 种高频/实时透传事件（`MessageDelta`、`ToolExecutionUpdate`、`SubRunEventForwarded`）外，其余 **28 种均为持久化里程碑（`isMilestone() == true`）**。
 
 | 分组 | 事件类型（`eventType` 线协议名） | 里程碑 |
 | --- | --- | --- |
-| **运行与轮次** | `RunStarted`、`TurnStarted`、`TurnEnd`、`RunCompleted`、`RunFailed` | 是 |
+| **运行与轮次** | `RunStarted`、`TurnStarted`、`TurnEnd`、`RunCompleted`、`RunFailed`（按终态序列化为 `run.failed` / `run.cancelled`） | 是 |
 | **模型与消息流** | `ModelCallStarted`、`ModelCallEnded`、`MessageStart`、`MessageEnd`、`DraftReset` | 是 |
-| **高频增量** | `MessageDelta`、`ToolExecutionUpdate` | **否** |
+| **高频/实时增量** | `MessageDelta`、`ToolExecutionUpdate`、`SubRunEventForwarded` | **否** |
 | **工具与未知结果** | `ToolExecutionStart`、`ToolExecutionEnd`、`ToolOutcomeUnknown`、`ToolOutcomeResolved` | 是 |
 | **上下文与压缩** | `ContextUsageUpdated`、`ContextCompactionStarted`、`ContextCompactionEnded` | 是 |
-| **挂起与恢复** | `SuspensionOpened`、`SuspensionItemResolved`、`RunSuspended`、`RunResumed` | 是 |
-| **治理与协作** | `BudgetUpdated`、`LoopGuardTriggered`、`OutputCorrectionRequested`、`SubRunEnded` | 是 |
+| **挂起、暂停与恢复** | `SuspensionOpened`、`SuspensionItemResolved`、`RunSuspended`、`RunPaused`、`RunResumed`、`RunOutcomeUnknown` | 是 |
+| **治理与协作** | `BudgetUpdated`、`LoopGuardTriggered`、`GuardrailTriggered`、`OutputCorrectionRequested`、`SubRunEnded` | 是 |
 
-### `DeliveryMode` 与 `EventDeliveryOptions`
+### `DeliveryMode`、`EventDeliveryOptions` 与可插拔 `WireEventTranslator`
 
 - 每帧携带三段游标 ID：`journalCursor:streamEpoch:liveSequence` 以及 **`deliveryMode: REPLAY | LIVE`**（`LiveRunEvent`）。
 - 通过 `EventDeliveryOptions(subscriberBufferSize, replayPageSize, journalPollInterval, heartbeatInterval, maxSubscriptionLifetime)` 精细控制背压、分页与长连接寿命。
-- `EventDelivery` 在重放时会自动越过历史上已恢复的 `run.suspended` 和 `tool.outcome_unknown` 里程碑，直到抵达当前权威 DB 状态。
+- `EventDelivery` 在重放时会自动越过历史上已恢复的 `run.suspended` 和 `tool.outcome_unknown` 里程碑，直到抵达当前权威 DB 状态，并持续检测流中途每一次序号断层。
+- **可插拔流式协议翻译底座**：5 参 `EventDelivery.open(runKey, cursor, sink, timeout, WireEventTranslator)` 为每条连接实例化独立、有状态的 **`WireTranslationSession`**（经 `WireSessionContext.historyLookup()` 支持高速模型先于订阅完成时的历史回填），输出 4 种 **`WireFrame.Kind`**（`NAMED_EVENT`、`DATA`、`RAW_DATA`、`COMMENT`），是 [`ja-protocol`](/integrations/protocol) 5 套外部协议转接器的统一底座。

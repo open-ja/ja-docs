@@ -1,6 +1,6 @@
 ---
 title: Architecture & Philosophy
-description: Understand Ja 0.3.5's minimal microkernel philosophy, core object lifecycle, 18-project module layout across 4 orthogonal layers, and 8 runtime invariants.
+description: Understand Ja 0.3.6's minimal microkernel philosophy, core object lifecycle, 19-project (18 child modules) layout across 4 orthogonal layers, and 8 runtime invariants.
 ---
 
 <!-- @author kongweiguang -->
@@ -16,7 +16,7 @@ Unlike heavy all-in-one platforms, Ja follows **Pi's minimal runtime philosophy*
 | Calling vendor LLM SDKs directly | Fast to start, direct control | Lacks tree sessions, tool batching, approval suspend/resume, crash recovery, budget/loop guards, and unified streaming backpressure |
 | Python / Node Agent frameworks | Broad community examples | Requires running a separate service alongside Java backends with extra deployment, monitoring, and auth sync overhead |
 | Heavy all-in-one AI platforms | Bundled UI / gateway / vector DB | Tightly couples web frameworks, databases, and vendor SDKs—hard to embed in existing multi-tenant microservices |
-| **Ja 0.3.5** | **Pure Java 21 embedded runtime, zero vendor SDK lock-in, transactional persistence, unified HITL suspension, crash recovery, native multi-tenancy** | Focuses on the backend core runtime and standard extensions; no bundled chat UI or vendor ecosystem lock-in |
+| **Ja 0.3.6** | **Pure Java 21 embedded runtime, zero vendor SDK lock-in, transactional persistence, unified HITL suspension, crash recovery, native multi-tenancy** | Focuses on the backend core runtime and standard extensions; no bundled chat UI or vendor ecosystem lock-in |
 
 ## Ideal Use Cases
 
@@ -46,17 +46,17 @@ flowchart LR
 
 ## Module Layout & Repository Map
 
-The root Maven Reactor contains **18 projects** (`ja-parent` + **17 child modules**), organized into core plus 4 orthogonal layers: `storage/`, `sandbox/`, `capabilities/`, and `starters/`:
+The root Maven Reactor contains **19 projects** (`ja-parent` + **18 child modules**, including **12 official optional extensions**), organized into core plus 4 orthogonal layers: `storage/`, `sandbox/`, `capabilities/`, and `starters/`:
 
 ```mermaid
 flowchart TB
-    subgraph Reactor["Ja 0.3.5 Maven Reactor (18 projects / 17 child modules)"]
+    subgraph Reactor["Ja 0.3.6 Maven Reactor (19 projects / 18 child modules)"]
         direction TB
         Starters["starters/<br/>ja-spring-boot-starter · ja-solon-starter"]
         CoreMod["Core<br/>ja-core · ja-ai"]
         StorageMod["storage/<br/>ja-store-local · ja-store-jdbc · ja-blob-s3"]
         SandboxMod["sandbox/<br/>ja-sandbox-core · ja-sandbox-docker · ja-sandbox-k8s"]
-        CapMod["capabilities/<br/>ja-skills · ja-skills-jdbc · ja-mcp · ja-observability · ja-redis"]
+        CapMod["capabilities/<br/>ja-skills · ja-skills-jdbc · ja-mcp · ja-protocol · ja-observability · ja-redis"]
         Meta["Support<br/>ja-bom · ja-testkit"]
     end
     Starters --> CoreMod
@@ -68,7 +68,7 @@ flowchart TB
 
 ### Capability-First Packages (1:1 with ArtifactId)
 
-Ja `0.3.5` uses concise, orthogonal artifact names and matching root packages:
+Ja `0.3.6` uses concise, orthogonal artifact names and matching root packages:
 
 | Module | Root Package | Core Responsibility |
 | --- | --- | --- |
@@ -82,11 +82,12 @@ Ja `0.3.5` uses concise, orthogonal artifact names and matching root packages:
 | `ja-sandbox-k8s` | `io.github.kongweiguang.ja.sandbox.k8s` | `KubernetesSandboxProvider`, `KubernetesSandboxBackend`, `KubernetesSandboxOptions` |
 | `ja-skills` | `io.github.kongweiguang.ja.skills` | `SkillsExtension`, `SkillScope`, `SkillCatalog`, `source/*`, `markdown/*` |
 | `ja-skills-jdbc` | `io.github.kongweiguang.ja.skills.jdbc` | `JdbcSkillSchema` (`ja_schema_version` + `ja_skill` w/ `updated_at_ms`), `JdbcSkillSource`, `JdbcSkillWriter` |
-| `ja-mcp` | `io.github.kongweiguang.ja.mcp` | `McpExtension`, `McpClient`, `McpServerConfig`, `McpEndpointPolicy`, `DispatchState`, `transport/*` |
+| `ja-mcp` | `io.github.kongweiguang.ja.mcp` | `McpExtension`, `McpClient`, `McpServerConfig` (`http`/`builder`/`deferTools`), `McpToolAnnotations`, `McpEndpointPolicy`, `DispatchState`, `transport/*` |
+| `ja-protocol` | `io.github.kongweiguang.ja.protocol` | Zero-framework wire protocol adapters (OpenAI Chat, Anthropic Messages, Google Gemini, AG-UI 1.0, Vercel AI SDK v1), `ProtocolAdapter`, `ProtocolAdapters`, `ProtocolMediaPolicy` |
 | `ja-observability` | `io.github.kongweiguang.ja.observability` | `JaObservability`, `ObservabilityMiddleware` (37 metrics + 7 Observations), `OtelExecutionTraceBridge` |
 | `ja-redis` | `io.github.kongweiguang.ja.redis` | `RedisOptions`, `RedisLiveEventChannel`, `RedisExecutionAdmission` (Lua `TIME` + `EVALSHA`) |
-| `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | `autoconfigure/*` (`ModelRouteResolver`, `JaHealthIndicator`), `properties/*` (`ja.storage.*`), `web/AgentSseBridge` |
-| `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | `JaSolonPlugin`, `autoconfigure/*`, `properties/*` (`ja.storage.*`), `web/AgentSseBridge` |
+| `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | `autoconfigure/*` (`ModelRouteResolver`, `JaHealthIndicator`, 25 `Ja*Properties`), `properties/*` (`ja.storage.*`), `web/AgentSseBridge`, `web/ProtocolSseBridge` |
+| `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | `JaSolonPlugin`, `autoconfigure/*` (25 `Ja*Properties`), `properties/*` (`ja.storage.*`), `web/AgentSseBridge`, `web/ProtocolSseBridge` |
 | `ja-testkit` | `io.github.kongweiguang.ja.testkit` | `ScriptedModelScenario`, `RecordingTool`, `ApprovalScenario`, `ManualClock`, `FaultInjectingStore`, `StoreContract` |
 
 ## 8 Unbreakable Runtime Invariants

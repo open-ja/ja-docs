@@ -1,13 +1,13 @@
 ---
 title: 参考应用（ja-agent-demo）
-description: 基于 Ja 0.3.5、Spring Boot 3.5、React 19 与 livekit-agents-java 0.1.3 的全栈参考应用，完整演示持久化 Agent、HITL 审批、多模态、子任务与独立 LiveKit 实时语音对话模式。
+description: 基于 Ja 0.3.6、Spring Boot 3.5、React 19 与 livekit-agents-java 0.1.3 的全栈参考应用，完整演示持久化 Agent、HITL 审批、多模态、子任务与独立 LiveKit 实时语音对话模式。
 ---
 
 {/* @author kongweiguang */}
 
 import { Card, CardGrid, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
 
-**[ja-agent-demo](https://github.com/open-ja/ja-agent-demo)** 是 OpenJa 社区维护的官方全栈参考应用（Apache-2.0），基于 **Java 21 + Spring Boot 3.5 + React 19 + Vite**，直接集成真实的 **Ja 0.3.5** 运行时与 **`livekit-agents-java 0.1.3`** 实时语音管线，用于帮助开发者在几分钟内直观体验并对照落地 Ja 的生产级最佳实践。
+**[ja-agent-demo](https://github.com/open-ja/ja-agent-demo)** 是 OpenJa 社区维护的官方全栈参考应用（Apache-2.0），基于 **Java 21 + Spring Boot 3.5 + React 19 + Vite**，直接集成真实的 **Ja 0.3.6** 运行时与 **`livekit-agents-java 0.1.3`** 实时语音管线，用于帮助开发者在几分钟内直观体验并对照落地 Ja 的生产级最佳实践。
 
 :::tip[仓库与在线源码]
 GitHub 仓库：[https://github.com/open-ja/ja-agent-demo](https://github.com/open-ja/ja-agent-demo)
@@ -46,14 +46,15 @@ GitHub 仓库：[https://github.com/open-ja/ja-agent-demo](https://github.com/op
 ```mermaid
 flowchart TB
     subgraph FE["前端 Studio (React 19 + Vite + TypeScript)"]
-        ChatUI["文本对话工作区 (树形会话 · 双游标 SSE · 审批面板 · 运行检视器)"]
+        ChatUI["文本对话工作区 (树形会话 · 双游标 SSE · 审批面板 · Deferred 工具徽章 · ProtocolPlayground)"]
         VoiceUI["实时语音模式 (livekit-client · 光晕/声波舞台 · 实时字幕 · 工具胶囊)"]
     end
 
     subgraph BE["后端服务 (Spring Boot 3.5 · Java 21 · :8088)"]
         RestSSE["/api/v1/* (POST /runs · GET /events · 审批 · 子任务 · 配置热切换)"]
+        CompatAPI["/api/v1/compat/* (OpenAI · Anthropic · Gemini · AG-UI 1.0 · Vercel AI SDK v1)"]
         VoiceAPI["/api/v1/voice/* (令牌签发 · 房间网关 · JaVoiceLlmBridge · 朗读清洗)"]
-        Runtime["Ja 0.3.5 AgentRuntime (RunEngine · 守卫 · 3 层压缩 · CostEstimator)"]
+        Runtime["Ja 0.3.6 AgentRuntime (RunEngine · tool_search BM25 · 守卫 · 3 层压缩 · CostEstimator)"]
         LKAgent["livekit-agents-java 0.1.3 (Silero VAD · Smart Turn v3 · RoomIO)"]
     end
 
@@ -64,7 +65,9 @@ flowchart TB
     end
 
     ChatUI <--> RestSSE
+    ChatUI <--> CompatAPI
     RestSSE <--> Runtime
+    CompatAPI <--> Runtime
     VoiceUI <--> VoiceAPI
     VoiceUI <--> LK
     VoiceAPI <--> LKAgent
@@ -91,6 +94,12 @@ flowchart TB
   </Card>
   <Card title="独立 LiveKit 实时语音模式" icon="comment-alt">
     基于 <code>livekit-agents-java 0.1.3</code> + <code>livekit-rtc 0.1.3</code>，集成 Silero VAD 与 Smart Turn v3；支持全双工语音、随时打断（Barge-in）、实时字幕、工具执行胶囊与光晕 / 声波可视化舞台，且与文本会话完全隔离。
+  </Card>
+  <Card title="延迟工具搜索（tool_search + BM25）" icon="magnifier">
+    默认开启 <code>ja.agent.tool-search.enabled=true</code> 并注册 <code>DemoDeferredTools</code>（<code>lookup_invoice</code>、<code>inspect_service_health</code>、<code>query_support_ticket</code>、<code>get_sla_policy</code>）；Capabilities Inspector 展示 <strong>Deferred</strong> 分组徽章，<code>ToolCallCard</code> 专项渲染 <code>tool_search</code> 命中胶囊卡片。
+  </Card>
+  <Card title="5 套多协议网关与 ProtocolPlayground" icon="laptop">
+    集成 <code>ja-protocol</code> 与 <code>ProtocolSseBridge</code>，完整暴露 5 套 <code>/api/v1/compat/*</code> 兼容端点（OpenAI Chat、Anthropic Messages、Google Gemini、AG-UI 1.0、Vercel AI SDK v1），前端内置 <strong>ProtocolPlayground</strong> 支持在线流式试跑与一键复制客户端片段。
   </Card>
   <Card title="多协议热切换与零凭据 Demo" icon="setting">
     通过界面 <code>PUT /api/v1/config</code> 在运行期热切换 OpenAI Completions / Responses、Anthropic、Google Gemini、DeepSeek、本机 Magpie 或离线 <code>demo-sim</code>，API Key 仅驻留进程内存且绝不回显。
@@ -173,6 +182,7 @@ ja-agent-demo/
 | 会话与树分支 | `GET/POST /api/v1/sessions`、`GET .../tree`、`POST .../branch`、`POST .../compact` | 多会话管理、树形分支切换与手动上下文压缩 |
 | 运行与 SSE | `POST /api/v1/sessions/{sid}/runs`、`GET .../runs/{rid}/events` | 幂等创建运行（支持多模态表单）与双游标可重连事件流 |
 | 命令与审批 | `POST .../commands`、`GET/POST .../suspension`、`GET/POST .../outcomes` | 持久控制命令、HITL 审批/提问响应与 `OUTCOME_UNKNOWN` 核对 |
+| 多协议转接网关 | `POST /api/v1/compat/{openai/chat/completions, anthropic/messages, gemini/generate, agui/run, aisdk/chat}` | 基于 `ja-protocol` + `ProtocolSseBridge` 暴露 5 套标准线协议（前端 `ProtocolPlayground` 可在线演练） |
 | 子任务与观测 | `GET/POST .../children`、`GET /api/v1/observability/summary`、`GET /api/v1/mcp/servers` | Sub-run 协作监控、37 项 Micrometer 指标摘要与 MCP 工具状态 |
 | 实时语音（隔离） | `GET /api/v1/voice/status`、`POST/DELETE /api/v1/voice/sessions`、`POST .../interrupt`、`POST .../say` | LiveKit 语音管线健康检测、隔离语音会话、即时打断与文本/复述驱动 |
 

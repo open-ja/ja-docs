@@ -15,7 +15,7 @@ description: Integrate Solon 4.1 with ja-solon-starter—explicit Props binding,
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-solon-starter</artifactId>
-    <version>0.3.5</version>
+    <version>0.3.6</version>
   </dependency>
 
   <!-- Optional: add only when exposing Solon SSE endpoints -->
@@ -29,21 +29,21 @@ description: Integrate Solon 4.1 with ja-solon-starter—explicit Props binding,
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-skills</artifactId>
-    <version>0.3.5</version>
+    <version>0.3.6</version>
   </dependency>
 
   <!-- Optional: multi-node JDBC persistence (pair with ja.storage.mode: jdbc) -->
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-store-jdbc</artifactId>
-    <version>0.3.5</version>
+    <version>0.3.6</version>
   </dependency>
 </dependencies>
 ```
 
 ## 2. Configure `app.yml`
 
-Solon Starter binds properties explicitly via `JaPropertiesBinder`, supporting both **kebab-case** (`max-turns`) and **camelCase** (`maxTurns`), duration shorthands (`ms` / `s` / `m` / `h` / `d` and ISO-8601 `PT...`), comma-separated lists, unified **`ja.storage.*`** (`mode=auto|jdbc|local|ephemeral`, priority `JDBC > LOCAL > EPHEMERAL`), `ja.agent.redis.*`, `ja.agent.guardrail.*`, `ja.agent.tool-output.offload.*`, `ja.agent.blob.s3.*`, `model.base-url`, `model.temperature`, `http.*`, `pending-queue.*`, `budget.cost-policy`, `sse.max-timeout`, and tri-state `auto-recovery`:
+Solon Starter binds properties explicitly via `JaPropertiesBinder`, supporting both **kebab-case** (`max-turns`) and **camelCase** (`maxTurns`), duration shorthands (`ms` / `s` / `m` / `h` / `d` and ISO-8601 `PT...`), comma-separated lists, unified **`ja.storage.*`** (`mode=auto|jdbc|local|ephemeral`, priority `JDBC > LOCAL > EPHEMERAL`), `ja.agent.redis.*`, `ja.agent.guardrail.*`, `ja.agent.tool-output.offload.*`, `ja.agent.tool-search.*`, `ja.agent.context.contributor-timeout`, `ja.agent.protocol.*`, `ja.agent.blob.s3.*`, `model.base-url`, `model.temperature`, `http.*`, `pending-queue.*`, `budget.cost-policy`, `sse.max-timeout`, and tri-state `auto-recovery`:
 
 ```yaml
 ja:
@@ -83,6 +83,16 @@ ja:
       buffer-size: 256
       heartbeat-interval: 15s
       max-timeout: 10m
+    tool-search:
+      enabled: false
+      default-limit: 8
+      max-limit: 20
+    context:
+      contributor-timeout: 5s
+    protocol:
+      enabled: true
+      allow-remote-media-urls: false
+      max-inline-bytes: 20971520
 ```
 
 :::caution[Third-party vendors require an explicit `base-url`]
@@ -184,20 +194,20 @@ public class RunController {
 ```
 
 :::caution[Do Not Mix Spring's `SseEmitter`]
-In Solon apps, always import **`org.noear.solon.web.sse.SseEmitter`** and **`io.github.kongweiguang.ja.solon.web.AgentSseBridge`**. Just like Spring Boot, SSE disconnects and timeouts only release the subscription and never cancel the background `AgentRun`.
+In Solon apps, always import **`org.noear.solon.web.sse.SseEmitter`** and **`io.github.kongweiguang.ja.solon.web.AgentSseBridge`** (when `ja-protocol` is on the classpath, the starter also auto-wires the mirrored **`io.github.kongweiguang.ja.solon.web.ProtocolSseBridge`** and `ProtocolAdapterRegistry` for multi-protocol SSE endpoints—see [Protocol Adapters](/en/integrations/protocol)). Just like Spring Boot, SSE disconnects and timeouts only release the subscription and never cancel the background `AgentRun`.
 :::
 
 ## 4. Plugin Lifecycle, Bean Collection & Graceful Shutdown
 
 `JaSolonPlugin` runs during `Constants.LF_IDX_PLUGIN_BEAN_BUILD` so user `@Configuration` / `@Bean` / `@Component` beans always override starter defaults. It automatically wires `ModelRouteResolver`, optional `ObservabilityMiddleware` + `operationalMetrics`, and `OtelExecutionTraceBridge`:
 
-- **Single-bean overrides**: `AgentStore`, `CredentialResolver`, `RetryPolicy`, `HttpTransport`, `ProviderRegistry`, `LiveEventChannel`, `TurnPlanner`, `ModelRouter`, `CostEstimator`, `ExecutionTraceBridge`, `TokenEstimator`, `SummaryGenerator`, `CompactionStrategy`, `ApprovalPolicy`, `SubRunPolicy`, `Clock`.
-- **Multi-bean collections**: `ModelProvider`, `RunProfile`, `AgentTool`, `@JaTool` components, `AgentExtension`, `AgentMiddleware`, `ToolGuardrail`, `ContextContributor`, `PromptSection`, `OutputContract<?>`, `AgentRuntimeCustomizer`.
+- **Single-bean overrides**: `AgentStore`, `CredentialResolver`, `RetryPolicy`, `HttpTransport`, `ProviderRegistry`, `LiveEventChannel`, `TurnPlanner`, `ModelRouter`, `CostEstimator`, `ExecutionTraceBridge`, `TokenEstimator`, `SummaryGenerator`, `CompactionStrategy`, `ToolSearchStrategy`, `ApprovalPolicy`, `SubRunPolicy`, `Clock`.
+- **Multi-bean collections**: `ModelProvider`, `RunProfile`, `AgentTool`, `@JaTool` components, `AgentExtension`, `AgentMiddleware`, `ToolGuardrail`, `ContextContributor`, `PromptSection`, `OutputContract<?>`, `ProtocolAdapter`, `AgentRuntimeCustomizer`.
 - **Graceful shutdown (LIFO)**: when the Solon container stops, starter-owned resources close idempotently in reverse order (`AgentSseBridge` → `AgentRuntime` → `OkHttpTransport`).
 
 ### Custom Host Extension Configuration
 
-Add the optional `io.github.kongweiguang:ja-skills:0.3.5` dependency before using the example below (the Solon Starter does not transitively include this extension module):
+Add the optional `io.github.kongweiguang:ja-skills:0.3.6` dependency before using the example below (the Solon Starter does not transitively include this extension module):
 
 ```java
 import io.github.kongweiguang.ja.skills.SkillsExtension;

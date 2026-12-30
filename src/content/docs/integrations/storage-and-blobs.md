@@ -5,7 +5,7 @@ description: 单机重启耐久 LocalStorageBundle（JSONL + 本地 Blob + 工�
 
 <!-- @author kongweiguang -->
 
-Ja 0.3.5 将存储层拆分为三个正交模块：**`ja-store-local`**（单机零数据库重启耐久包）、**`ja-store-jdbc`**（多节点关系型 12 表存储，零 DB BLOB）与 **`ja-blob-s3`**（AWS S3 兼容对象存储）。Starter 通过统一的 **`ja.storage.*`** 配置自动按 **`JDBC > LOCAL > EPHEMERAL`** 优先级解析。
+Ja 0.3.6 将存储层拆分为三个正交模块：**`ja-store-local`**（单机零数据库重启耐久包）、**`ja-store-jdbc`**（多节点关系型 12 表存储，零 DB BLOB）与 **`ja-blob-s3`**（AWS S3 兼容对象存储）。Starter 通过统一的 **`ja.storage.*`** 配置自动按 **`JDBC > LOCAL > EPHEMERAL`** 优先级解析。
 
 ## 1. 单机重启耐久：`ja-store-local`
 
@@ -13,7 +13,7 @@ Ja 0.3.5 将存储层拆分为三个正交模块：**`ja-store-local`**（单机
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-store-local</artifactId>
-  <version>0.3.5</version>
+  <version>0.3.6</version>
 </dependency>
 ```
 
@@ -48,13 +48,13 @@ try (LocalStorageBundle storage = LocalStorageBundle.open(Path.of("./ja-data"));
 
 ## 2. S3 兼容对象存储：`ja-blob-s3`
 
-多副本集群部署时，推荐将多模态附件与超长工具输出卸载到对象存储，避免数据库膨胀（`ja_attachment` 仅保存轻量元数据与 `blob_key`，**零数据库 BLOB**）：
+多副本集群部署时，推荐将多模态附件与超长工具输出卸载到对象存储，避免数据库膨胀（`ja_attachment` 仅保存轻量元数据与 `storage_key`，**零数据库 BLOB**）：
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-blob-s3</artifactId>
-  <version>0.3.5</version>
+  <version>0.3.6</version>
 </dependency>
 ```
 

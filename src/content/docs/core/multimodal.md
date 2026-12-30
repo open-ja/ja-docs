@@ -42,4 +42,4 @@ session.prompt(multimodal);
 
 ## 3. 引用与外部 Blob 分离（零数据库 BLOB）
 
-会话条目（`ja_entry`）仅保存轻量元数据 `AttachmentRef`，`ja_attachment` 表仅存索引与 `blob_key`（`ON DELETE CASCADE` + 64 位 SHA-256 校验），真实二进制载荷统一卸载到 **`AttachmentBlobStore`**（`LocalFileAttachmentBlobStore` 或 `S3AttachmentBlobStore`，实现 `resolveStorageKey` 与 `deleteByPrefix`）。一旦历史消息被 `COMPACTION` 节点压缩，旧附件自动退出 `effectiveHistory` 预检范围。
+会话条目（`ja_entry`）仅保存轻量元数据 `AttachmentRef`，`ja_attachment` 表仅存索引与 `storage_key`（`ON DELETE CASCADE` + 64 位 SHA-256 校验），真实二进制载荷统一卸载到 **`AttachmentBlobStore`**（`LocalFileAttachmentBlobStore` 或 `S3AttachmentBlobStore`，实现 `resolveStorageKey` 与 `deleteByPrefix`）。一旦历史消息被 `COMPACTION` 节点压缩，旧附件自动退出 `effectiveHistory` 预检范围。

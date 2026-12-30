@@ -1,6 +1,6 @@
 ---
 title: 扩展体系与自定义扩展
-description: 总览 Ja 0.3.5 的 4 大正交分层与 11 个官方可选扩展模块，并学习如何使用 AgentExtension 封装自有业务扩展。
+description: 总览 Ja 0.3.6 的 4 大正交分层与 12 个官方可选扩展模块，并学习如何使用 AgentExtension 封装自有业务扩展。
 ---
 
 {/* @author kongweiguang */}
@@ -9,7 +9,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Ja 坚持**“微内核 + 可插拔边缘扩展”**的架构原则：`ja-core` 不强绑数据库、对象存储、Redis、MCP、YAML、Docker、Kubernetes、Micrometer 或任何 Web 框架，所有生产周边能力均按正交职责组织在 `storage/`、`sandbox/`、`capabilities/` 与 `starters/` 四层中，业务按需引入，零冗余传递依赖。
 
-## 1. 官方 11 大扩展模块总览
+## 1. 官方 12 大扩展模块总览
 
 | 分层 | 模块（ArtifactId） | 根包名 | 核心能力与适用场景 | 详细文档 |
 | --- | --- | --- | --- | --- |
@@ -21,14 +21,16 @@ Ja 坚持**“微内核 + 可插拔边缘扩展”**的架构原则：`ja-core` 
 | 沙箱 | `ja-sandbox-k8s` | `ja.sandbox.k8s` | Kubernetes Pod 沙箱（Fabric8、默认非 root/只读根文件系统、多副本原子状态协调） | [Kubernetes 沙箱](/integrations/k8s-sandbox) |
 | 能力 | `ja-skills` | `ja.skills` | 懒加载 `SKILL.md` 目录、`SkillScope` 多租户动态隔离、`onSnapshotChanged` 与 `read_skill` | [Skills 目录](/integrations/skills) |
 | 能力 | `ja-skills-jdbc` | `ja.skills.jdbc` | `ja_schema_version` + 单表 `ja_skill`（含 `updated_at_ms`）、`ddlScript(Dialect)` 与 `JdbcSkillWriter` | [JDBC 技能库](/integrations/skills) |
-| 能力 | `ja-mcp` | `ja.mcp` | Streamable HTTP / stdio MCP 客户端、`McpEndpointPolicy`、`DispatchState`、`onSnapshotChanged` | [MCP 扩展](/integrations/mcp) |
+| 能力 | `ja-mcp` | `ja.mcp` | Streamable HTTP / stdio MCP 客户端、`McpEndpointPolicy`、`DispatchState`、`deferTools`、`onSnapshotChanged` | [MCP 扩展](/integrations/mcp) |
+| 能力 | `ja-protocol` | `ja.protocol` | 零 Web 框架依赖的多协议转接器（OpenAI Chat / Anthropic / Gemini / AG-UI 1.0 / Vercel AI SDK v1） | [多协议转接器](/integrations/protocol) |
 | 能力 | `ja-redis` | `ja.redis` | `RedisLiveEventChannel`（跨节点 SSE 扇出）与 `RedisExecutionAdmission`（Lua 准入控制） | [Redis 分布式扩展](/integrations/redis-cluster) |
 | 能力 | `ja-observability` | `ja.observability` | **37 项**低基数指标、7 项 Observation 与 `OtelExecutionTraceBridge` | [可观测性与追踪](/integrations/observability) |
 
 ### 按场景组合推荐
 
 - **轻量单机 / 本地工具**：`ja-core` + `ja-store-local`（`LocalStorageBundle`） + `ja-skills` + `ja-sandbox-core`。
-- **企业多副本 Web 服务**：`ja-spring-boot-starter`（或 `ja-solon-starter`） + `ja-store-jdbc` + `ja-blob-s3` + `ja-redis` + `ja-observability` + 按需 `ja-mcp` / `ja-skills-jdbc`。
+- **企业多副本 Web 服务**：`ja-spring-boot-starter`（或 `ja-solon-starter`） + `ja-store-jdbc` + `ja-blob-s3` + `ja-redis` + `ja-observability` + 按需 `ja-mcp` / `ja-skills-jdbc` / `ja-protocol`。
+- **多协议网关与前端 SDK 接入**：叠加 `ja-protocol` 与 Starter `ProtocolSseBridge`，零改动同时向 OpenAI 客户端、Anthropic/Gemini SDK、AG-UI 1.0 与 Vercel AI SDK `useChat()` 暴露流式与非流式接口。
 - **代码生成与脚本执行 Agent**：在上述基础上叠加 `ja-sandbox-docker` 或 `ja-sandbox-k8s`，把文件读写与命令执行完全收进禁网隔离容器/Pod。
 
 ## 2. `AgentExtension` 扩展协议

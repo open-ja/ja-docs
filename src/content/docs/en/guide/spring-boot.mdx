@@ -22,7 +22,7 @@ With the starter you get:
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-spring-boot-starter</artifactId>
-    <version>0.3.5</version>
+    <version>0.3.6</version>
   </dependency>
 
   <!-- Required only when exposing SSE endpoints via Spring MVC -->
@@ -35,14 +35,14 @@ With the starter you get:
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-store-local</artifactId>
-    <version>0.3.5</version>
+    <version>0.3.6</version>
   </dependency>
 
   <!-- Optional: multi-node JDBC persistence (pair with ja.storage.mode: jdbc) -->
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-store-jdbc</artifactId>
-    <version>0.3.5</version>
+    <version>0.3.6</version>
   </dependency>
 </dependencies>
 ```
@@ -71,6 +71,37 @@ ja:
       thinking-level: OFF
       max-tokens: 4096
     # auto-recovery is tri-state Boolean: omitted/null defaults to true for JDBC, false otherwise
+    guardrail:
+      enabled: false
+      prompt-injection-enabled: true
+      prompt-injection-mode: BLOCK
+      pii-redaction-enabled: true
+      max-output-guard-retries: 2
+    tool-output:
+      offload:
+        enabled: false
+    tool-search:
+      enabled: false
+      default-limit: 8
+      max-limit: 20
+    context:
+      contributor-timeout: 5s
+    protocol:
+      enabled: true
+      allow-remote-media-urls: false
+      max-inline-bytes: 20971520
+    blob:
+      s3:
+        enabled: false
+        # bucket: my-ja-bucket
+        # prefix: ja-attachments
+        # region: us-east-1
+    redis:
+      enabled: false
+      # uri: ${JA_REDIS_URI}
+      # key-prefix: ja
+      # live-events-enabled: true
+      # admission-enabled: true
     http:
       connect-timeout: 10s
       read-timeout: 120s
@@ -98,7 +129,7 @@ ja:
 ```
 
 :::tip[About `ModelRouteResolver`, `base-url` & default `credential-id`]
-In Ja 0.3.5, `ja.agent.model.provider` defaults to **`null`** (inferred from `api`), and `ja.agent.model.credential-id` defaults to **`null`**. **`provider` is only an observability label and never selects vendor endpoints or switches protocol**—`provider: deepseek` does not route requests to DeepSeek by itself.
+In Ja 0.3.6, `ja.agent.model.provider` defaults to **`null`** (inferred from `api`), and `ja.agent.model.credential-id` defaults to **`null`**. **`provider` is only an observability label and never selects vendor endpoints or switches protocol**—`provider: deepseek` does not route requests to DeepSeek by itself.
 
 **Third-party vendors such as DeepSeek require an explicit `base-url`** (for example `https://api.deepseek.com/v1`). Setting only `provider: deepseek` + `credential-id: DEEPSEEK_API_KEY` while omitting `base-url` still points at the official default endpoint and fails. Obsolete `endpoint`-style model properties are rejected fast at startup—use `base-url` instead.
 
@@ -211,8 +242,9 @@ All auto-configurations are gated by `ja.agent.enabled=true`:
 
 1. **`JaObservabilityAutoConfiguration`**: when `ja-observability` and a `MeterRegistry` bean exist and `ja.agent.observability.enabled=true`, wires `ObservabilityMiddleware`, `operationalMetrics(observability.metrics())`, and optional `OtelExecutionTraceBridge`.
 2. **`JaAutoConfiguration`**: registers default beans (`@ConditionalOnMissingBean`), resolves `ja.storage.mode` (`JDBC > LOCAL > EPHEMERAL`), and gathers all host-declared extensions.
-3. **`JaWebAutoConfiguration`**: registers `AgentSseBridge` when Spring MVC `SseEmitter` and `EventDelivery` are present.
-4. **`JaHealthIndicator`**: registered when Spring Boot Actuator is present, reporting `RuntimeState` (`RUNNING` / `DRAINING` / `CLOSING` / `CLOSED`) so Kubernetes `readinessProbe` pulls pods out during two-phase draining.
+3. **`JaWebAutoConfiguration` / `JaProtocolAutoConfiguration`**: registers `AgentSseBridge` when Spring MVC `SseEmitter` and `EventDelivery` are present; when `ja-protocol` is also on the classpath, auto-configures `ProtocolAdapterRegistry` and `ProtocolSseBridge` (**never forcing default HTTP routes**—see [Protocol Adapters](/en/integrations/protocol)).
+4. **`JaToolSearchAutoConfiguration`**: binds `ja.agent.tool-search.*` into `ToolSearchOptions` (honoring any custom `ToolSearchStrategy` bean).
+5. **`JaHealthIndicator`**: registered when Spring Boot Actuator is present, reporting `RuntimeState` (`RUNNING` / `DRAINING` / `CLOSING` / `CLOSED`) so Kubernetes `readinessProbe` pulls pods out during two-phase draining.
 
 ### Host-Declared Beans Automatically Wired
 
@@ -228,7 +260,8 @@ All auto-configurations are gated by `ja.agent.enabled=true`:
 | `ContextContributor` / `PromptSection` | Multi-bean ordered | Inject dynamic context or static prompt sections |
 | `RunProfile` / `OutputContract<?>` | Multi-bean ordered | Pre-register profile templates and structured-output contracts |
 | `TurnPlanner` / `ModelRouter` / `CostEstimator` / `ExecutionTraceBridge` | Single override | Customize routing, pricing, turn planning, or OTel trace bridging |
-| `TokenEstimator` / `SummaryGenerator` / `CompactionStrategy` | Single override | Customize token estimation, summaries, or compaction |
+| `TokenEstimator` / `SummaryGenerator` / `CompactionStrategy` / `ToolSearchStrategy` | Single override | Customize token estimation, summaries, compaction, or deferred tool search (overrides built-in BM25) |
+| `ProtocolAdapter` | Multi-bean collection | Register or override wire protocol adapters in the auto-configured `ProtocolAdapterRegistry` |
 | `ApprovalPolicy` / `SubRunPolicy` / `LiveEventChannel` / `Clock` | Single override | Override approval/sub-run policies, event bus, or test clock |
 | `AgentRuntimeCustomizer` | Multi-bean by `@Order` | Final programmatic hook before `builder.build()` |
 
@@ -284,6 +317,9 @@ All auto-configurations are gated by `ja.agent.enabled=true`:
 | `ja.agent.subrun.*` | `max-depth=2`, `max-concurrent-children=4`, `inherit-attachments=false`, `enable-subtask-tool=false`, `allowed-tools=[]` |
 | `ja.agent.attachments.*` | `max-file-bytes=10485760`, `max-request-bytes=26214400`, `max-attachments-per-message=8`, `max-attachments-per-request=16` |
 | `ja.agent.sse.*` | `buffer-size=256`, `heartbeat-interval=15s`, `max-timeout=10m` |
+| `ja.agent.tool-search.*` | `enabled=false`, `default-limit=8`, `max-limit=20` (enables deferred tool search via `tool_search`) |
+| `ja.agent.context.*` | `contributor-timeout=5s` (per-turn `ContextContributor` timeout for external memory / retrieval backends) |
+| `ja.agent.protocol.*` | `enabled=true`, `include-reasoning=true`, `include-usage=true`, `emit-tool-results-as-text=false`, `allow-remote-media-urls=false` (fail-closed SSRF), `max-inline-bytes=20971520` (20 MiB); wires `ProtocolAdapterRegistry` and `ProtocolSseBridge` when `ja-protocol` is on the classpath |
 | `ja.agent.observability.*` | `enabled=true`, `metrics-enabled=true`, `tracing-enabled=false`, `histogram-enabled=false`, `allowed-providers=[openai, anthropic, google, mock]` |
 | `ja.agent.guardrail.*` | `enabled=false`, `prompt-injection-enabled=true`, `prompt-injection-mode=BLOCK`, `pii-redaction-enabled=true`, `max-input-chars=null`, `max-output-chars=null`, `max-output-guard-retries=2` |
 | `ja.agent.tool-output.offload.*` | `enabled=false`, `max-bytes=65536`, `max-lines=2000`, `preview-lines=50`, `preview-bytes=8192`, `max-entries=1024`, `max-total-bytes=67108864` |

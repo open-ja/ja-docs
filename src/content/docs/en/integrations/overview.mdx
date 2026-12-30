@@ -1,6 +1,6 @@
 ---
 title: Extensions Overview & SPI
-description: Overview of all optional Ja 0.3.5 modules across storage, sandbox, capabilities, and starters, plus how to build custom AgentExtensions.
+description: Overview of all optional Ja 0.3.6 modules across storage, sandbox, capabilities, and starters, plus how to build custom AgentExtensions.
 ---
 
 {/* @author kongweiguang */}
@@ -31,7 +31,8 @@ Ja follows a **"microkernel + pluggable edge extensions"** design: `ja-core` nev
 
 | Module (`ArtifactId`) | Root Package | Dependency Boundary | Core Capability & Use Case | Docs |
 | --- | --- | --- | --- | --- |
-| `ja-mcp` | `io.github.kongweiguang.ja.mcp` | `ja-core`, OkHttp | Streamable HTTP / stdio MCP client, `McpEndpointPolicy`, `DispatchState`, `onSnapshotChanged` | [MCP Extension](/en/integrations/mcp) |
+| `ja-mcp` | `io.github.kongweiguang.ja.mcp` | `ja-core`, OkHttp | Streamable HTTP / stdio MCP client, `McpEndpointPolicy`, `DispatchState`, `deferTools`, `onSnapshotChanged` | [MCP Extension](/en/integrations/mcp) |
+| `ja-protocol` | `io.github.kongweiguang.ja.protocol` | `ja-core`, `ja-ai` (zero Web framework deps) | Pluggable wire adapters for OpenAI Chat, Anthropic Messages, Gemini, AG-UI 1.0 & Vercel AI SDK v1 | [Protocol Adapters](/en/integrations/protocol) |
 | `ja-skills` | `io.github.kongweiguang.ja.skills` | `ja-core`, Jackson YAML | Lazy `SKILL.md` catalog, multi-tenant `SkillScope`, `onSnapshotChanged`, `read_skill` | [Skills & JDBC Skills](/en/integrations/skills) |
 | `ja-skills-jdbc` | `io.github.kongweiguang.ja.skills.jdbc` | `ja-skills`, JDK `DataSource` | `ja_schema_version` + single-table `ja_skill` (`updated_at_ms BIGINT NOT NULL`), `ddlScript(Dialect)`, `JdbcSkillWriter` | [JDBC Skills](/en/integrations/skills) |
 | `ja-observability` | `io.github.kongweiguang.ja.observability` | `ja-core`, Micrometer (OTel optional) | **37** low-cardinality metrics, 7 Observations, and `OtelExecutionTraceBridge` | [Observability & Tracing](/en/integrations/observability) |
@@ -40,7 +41,8 @@ Ja follows a **"microkernel + pluggable edge extensions"** design: `ja-core` nev
 ### Recommended Bundles by Scenario
 
 - **Lightweight single-node / local tools**: `ja-core` + `ja-store-local` + `ja-skills` + `ja-sandbox-core`.
-- **Multi-replica enterprise web service**: `ja-spring-boot-starter` (or `ja-solon-starter`) + `ja-store-jdbc` + `ja-blob-s3` + `ja-redis` + `ja-observability` + optional `ja-mcp` / `ja-skills-jdbc`.
+- **Multi-replica enterprise web service**: `ja-spring-boot-starter` (or `ja-solon-starter`) + `ja-store-jdbc` + `ja-blob-s3` + `ja-redis` + `ja-observability` + optional `ja-mcp` / `ja-skills-jdbc` / `ja-protocol`.
+- **Multi-protocol gateway & AI frontend SDKs**: add `ja-protocol` + starter `ProtocolSseBridge` to expose OpenAI, Anthropic, Gemini, AG-UI 1.0, and Vercel AI SDK `useChat()` streams from the same runtime.
 - **Code generation & script execution agent**: add `ja-sandbox-docker` (single host) or `ja-sandbox-k8s` (Kubernetes cluster) to isolate workspace files and commands.
 
 ## 2. The `AgentExtension` SPI

@@ -5,7 +5,7 @@ description: 使用统一的 SuspensionBatch 承载工具人工审批、ask_user
 
 <!-- @author kongweiguang -->
 
-Ja 0.3.5 用一套统一的 **`SuspensionBatch`（挂起批）** 机制承接全部四种挂起场景：**工具审批（`APPROVAL`）**、**结构化交互提问（`USER_INPUT`）**、**子任务等待（`CHILD_WAIT`）** 与 **外部工具执行（`EXTERNAL_CALL`）**。挂起期间零副作用、释放租约、不占线程，支持跨 HTTP 请求、跨页面刷新乃至跨节点无缝恢复同一 `AgentRun<T>`。
+Ja 0.3.6 用一套统一的 **`SuspensionBatch`（挂起批）** 机制承接全部四种挂起场景：**工具审批（`APPROVAL`）**、**结构化交互提问（`USER_INPUT`）**、**子任务等待（`CHILD_WAIT`）** 与 **外部工具执行（`EXTERNAL_CALL`）**。挂起期间零副作用、释放租约、不占线程，支持跨 HTTP 请求、跨页面刷新乃至跨节点无缝恢复同一 `AgentRun<T>`。
 
 ## 1. 统一挂起状态机
 

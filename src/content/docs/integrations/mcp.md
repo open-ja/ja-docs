@@ -13,7 +13,7 @@ description: 使用 Streamable HTTP 与 stdio MCP 客户端接入外部工具，
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-mcp</artifactId>
-  <version>0.3.5</version>
+  <version>0.3.6</version>
 </dependency>
 ```
 
@@ -25,7 +25,7 @@ import io.github.kongweiguang.ja.mcp.McpServerConfig;
 import java.net.URI;
 
 McpExtension mcp = new McpExtension(
-        new McpServerConfig("docs", URI.create("https://mcp.example.com/mcp")));
+        McpServerConfig.http("docs", URI.create("https://mcp.example.com/mcp")));
 mcp.onSnapshotChanged(() -> System.out.println("MCP 工具快照已刷新"));
 
 try (AgentRuntime runtime = Ja.agent()
@@ -56,6 +56,10 @@ try (AgentRuntime runtime = Ja.agent()
 | `requiresApproval` | **`true`** | 安全默认：远程工具默认强制人工审批 |
 | `toolPrefix` | `null` | 非空则 `<prefix>_<tool>`，否则 `mcp_<id>_<tool>` |
 | `includeUserInSessionScope` | `false` | 是否将 `userId` 纳入远端会话分桶 |
+| `deferTools` | `false` | 是否将该 MCP Server 的全部工具标记为延迟加载（配合 `tool_search` 按需发现，通过 `McpServerConfig.builder(id, uri).deferTools(true).build()` 或 `withDeferTools(true)` 设置） |
+| `trustReadOnlyAnnotations` | `false` | 默认关闭（Fail-Closed）；仅显式开启且服务端未标 `destructiveHint=true` 时信任 MCP **`McpToolAnnotations`** 中的 `readOnlyHint` |
+
+MCP 协议工具描述中解析出的建议性元数据封装在 **`McpToolAnnotations(title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint)`**（缺失时为 `McpToolAnnotations.EMPTY`）。按 MCP 规范，这些字段均属于服务端提示而非安全保证：`McpToolAdapter` 默认保持 Fail-Closed，仅在显式启用 `trustReadOnlyAnnotations = true` 且 `destructiveHint` 不为 `true` 时才将 `readOnlyHint = true` 映射至 `ToolFlags.readOnly`。
 
 `StdioMcpTransport` 提供无 Shell 注入风险的本地子进程 JSON-RPC 2.0 传输，具备**写入超时与取消控制**、**单帧字节上限**、有界脱敏 `stderrDiagnostics()` 环形缓冲以及 **`environmentFingerprint()`**（按长度前缀 SHA-256 覆盖传输类型、argv、规范化工作目录、环境变量键与值摘要及可选 `environmentRevision`，不含 PID/代际/超时）。
 

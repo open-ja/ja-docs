@@ -273,7 +273,7 @@ var flatSearchTool = Tools.define(
 3. **自定义 `AgentTool` SPI**：当你需要定制 `origin()` 或把外部环境/策略摘要纳入 `environmentFingerprint()`（审批挂起后防环境漂移）时直接实现 `AgentTool` 接口即可。
 
 :::tip[不要用工具名前缀猜来源：使用密封接口 `ToolOrigin`]
-Ja 0.3.5 为每个工具提供强类型密封接口 **`ToolOrigin`**（通过 `AgentTool.origin()` 获取）：
+Ja 0.3.6 为每个工具提供强类型密封接口 **`ToolOrigin`**（通过 `AgentTool.origin()` 获取）：
 - `ToolOrigin.Local`：宿主 JVM 内的 `@JaTool` 或 `Tools.define` 本地工具；
 - `ToolOrigin.Extension`：由 `AgentExtension`（如 Skills、Workspace）注册的扩展工具；
 - `ToolOrigin.Mcp`：由 `McpExtension` 桥接的远端 MCP 工具。
@@ -288,8 +288,11 @@ Ja 0.3.5 为每个工具提供强类型密封接口 **`ToolOrigin`**（通过 `A
 | `concurrencySafe` | `true` | 是否可与其他并发安全工具在虚拟线程并行执行 |
 | `evictable` / `prunable` | `true` / `true` | 设为 `prunable = false` 可保护关键上下文不被 Tier-1 裁剪 |
 | `requiresApproval` | `false` | 强制人工审批（不可被守卫 `AskInput` 或内置 `ask_user` 绕过） |
+| `target`（`ToolFlags.executionTarget`） | `HOST` | `HOST` 在宿主 JVM 执行；`EXTERNAL` 挂起为 `SuspensionKind.EXTERNAL_CALL` 由客户端或远端 Worker 执行 |
 | `returnDirect` | `false` | 整批成功且全部为 `returnDirect = true` 时直接作为最终回复结束本轮 |
 | `replayPolicy` | `NEVER` | `SAFE`（崩溃可安全重放）或 `NEVER`（状态未明时转 `OUTCOME_UNKNOWN`） |
+| `deferred` | `false` | 设为 `true` 时不随首轮全量发送，需由模型经内置 `tool_search` 按需发现后加载 |
+| `tags` | `{}` | 可选发现标签，用于提升 `tool_search`（BM25）召回权重 |
 
 **批执行并发规则**：在 `ToolBatchExecutor` 中，**仅当** `ToolExecutionPolicy.mode() == PARALLEL` 且**该批次内所有可执行工具均 `concurrencySafe = true`** 时，才会在虚拟线程上并行执行（并发度受 `maxConcurrent` 限制）；只要有一个可执行工具声明了 `concurrencySafe = false`，整批都会退化为串行执行。无论并行还是串行，**结果始终按模型原始调用顺序落盘提交**。
 
@@ -352,7 +355,8 @@ ToolGuardrail refundGuardrail = (ctx, tool, args) -> {
 | `afterToolCall(ToolCallContext, AgentTool, JsonObject, ToolResult)` | `EXECUTE_TOOLS`（裁剪之前） | 结果清洗、审计元数据 |
 | `afterTurn(TurnContext)` | `FINALIZE_TURN` | 返回 `Optional<TurnDecision>` 控制继续或收口 |
 
-- `ContextContributor` 位于 **`io.github.kongweiguang.ja.agent.middleware`** 包，适合每轮按租户或业务上下文动态注入临时提示片段（如多租户 Skills 目录）。
+- `ContextContributor` 位于 **`io.github.kongweiguang.ja.agent.middleware`** 包，适合每轮按租户或业务上下文动态注入临时提示片段（如多租户 Skills 目录或外部长期记忆 Mem0 / ReMe / 自建表）。
+- **`TurnContext` 查询输入与可配置超时**：`TurnContext` 提供不可变只读字段 **`turnInputMessages()`** 与便捷方法 **`latestUserText()`**（按声明顺序合并本轮最新 `UserMessage` 的非空文本块），使长期记忆或动态检索贡献者开箱拿到当前用户意图；单轮贡献超时可通过 **`Ja.agent().contributorTimeout(Duration)`**（或 Starter 的 **`ja.agent.context.contributor-timeout`**，默认 `5s`）灵活配置。
 - 需要改模型、工具白名单或缓存策略时，使用 `TurnPlanner`。
 
 ```java
@@ -388,8 +392,10 @@ AgentMiddleware auditMiddleware = new AgentMiddleware() {
     }
 };
 
-ContextContributor tenantFacts = (turnContext, cancellation) -> {
-    String note = "当前租户: " + turnContext.sessionKey().tenantId();
+ContextContributor memoryFacts = (turnContext, cancellation) -> {
+    String query = turnContext.latestUserText().orElse("");
+    String note = "当前租户: " + turnContext.sessionKey().tenantId()
+            + (query.isEmpty() ? "" : "；本轮查询意图: " + query);
     return CompletableFuture.completedFuture(List.of(
             new ContextContribution("tenant-facts", note, 50, 256, turnContext.sessionKey().tenantId())));
 };
@@ -404,3 +410,74 @@ ContextContributor tenantFacts = (turnContext, cancellation) -> {
 如果某个工具的输出是用户明确请求的完整文档（例如 `read_skill`、`read_file`），请标记 **`prunable = false`** 以豁免 Tier-1 裁剪。
 
 此外，工具可通过 **`ToolExecutionTarget.EXTERNAL`**（默认 `HOST`）声明在客户端或远端 Worker 执行，此时引擎不会在宿主 JVM 调用它，而是挂起为 `SuspensionKind.EXTERNAL_CALL` 等待外部提交结果。
+
+---
+
+## 5. 延迟工具搜索（Deferred Tool Search）与 Prompt Cache 前缀保护
+
+当 Agent 挂载数十甚至上百个本地或 MCP 工具时，将全部工具 Schema 一次性塞入首轮请求会显著膨胀输入 Token 并稀释模型选择准确率。Ja 提供零外部依赖的**延迟工具搜索（Deferred Tool Search）**机制：
+
+### 5.1 标记延迟工具与开启 `ToolSearchOptions`
+
+- **本地 `@JaTool`**：标注 `deferred = true` 与可选检索标签 `tags = {...}`；
+- **MCP 扩展**：通过 `McpServerConfig.withDeferTools(true)`（或 `McpServerConfig.builder(...).deferTools(true)`）整批延迟挂载远端 MCP 工具；
+- **开启搜索**：在 `AgentRuntime.Builder` 调用 `.toolSearch(ToolSearchOptions.defaults())`（或自定义 `defaultLimit`、`maxLimit`、`strategy`），或在 Starter 中配置 `ja.agent.tool-search.enabled: true`。
+
+```java
+import io.github.kongweiguang.ja.agent.AgentRuntime;
+import io.github.kongweiguang.ja.agent.Ja;
+import io.github.kongweiguang.ja.agent.tool.JaParam;
+import io.github.kongweiguang.ja.agent.tool.JaTool;
+import io.github.kongweiguang.ja.agent.tool.search.Bm25ToolSearchStrategy;
+import io.github.kongweiguang.ja.agent.tool.search.ToolSearchOptions;
+import io.github.kongweiguang.ja.mcp.McpExtension;
+import io.github.kongweiguang.ja.mcp.McpServerConfig;
+import java.net.URI;
+
+public class CrmTools {
+    @JaTool(
+            name = "create_support_ticket",
+            description = "为客户创建售后工单并分派处理组",
+            deferred = true,
+            tags = {"crm", "ticket", "售后"})
+    public String createTicket(@JaParam(description = "工单标题") String title) {
+        return "created:" + title;
+    }
+}
+
+McpServerConfig crmMcp = McpServerConfig.http("crm", URI.create("https://mcp.example.com/crm"))
+        .withDeferTools(true);
+
+AgentRuntime runtime = Ja.agent()
+        .model(model)
+        .toolsFromObject(new CrmTools())
+        .extension(new McpExtension(crmMcp))
+        .toolSearch(ToolSearchOptions.builder()
+                .enabled(true)
+                .defaultLimit(8)     // 默认 8，上限由 maxLimit 约束
+                .maxLimit(20)        // 默认 20
+                .strategy(Bm25ToolSearchStrategy.defaults())
+                .build())
+        .build();
+```
+
+### 5.2 纯 JDK BM25 引擎与自定义 `ToolSearchStrategy`
+
+默认 **`Bm25ToolSearchStrategy`** 为纯 JDK 21 零依赖实现：
+- **多语种与标识符分词**：支持驼峰/蛇形/命名空间拆分（`getOrderById` / `mcp__crm__get_order`）、轻量英文停用词与单复数归一化，以及 **CJK 单字 + 2-gram 切分**（原生支持中文查询与工具说明）；
+- **Schema 索引**：递归索引工具 `name`、`origin`、`tags`、`description` 与 `parametersSchema` 属性（带深度上限与防环保护）；
+- **确定性排序**：① 精确名称/后缀匹配 DESC → ② 命中查询词覆盖数 DESC → ③ 字段加权 Okapi BM25（`name × 3.0`、`tags × 2.0`、`origin × 0.5`、`k1=1.2, b=0.75`）DESC → ④ 工具名字典序 ASC；
+- 可按需实现函数式接口 **`ToolSearchStrategy`** 替换排序策略；内置 **`ToolSearchTool`**（`tool_search`）会对策略返回值做**预授权候选池白名单二次过滤**，自定义策略绝无可能越权暴露工具。
+
+### 5.3 核心不变量：Prompt Cache 稳定前缀、权限交集与断点恢复
+
+1. **Prompt Cache 稳定前缀保护**：
+   - 当当前授权池存在至少 1 个延迟工具时，可见工具严格按 **`[常驻非延迟工具（含静态描述的 tool_search），按名称字母序]` + `[已发现延迟工具，严格按首次发现顺序追加在末尾]`** 分区排序，新发现工具绝不插入常驻工具中间；
+   - 若当前授权池中**没有任何延迟工具**，`tool_search` 自动隐藏，做到零额外 Token 消耗；
+   - Anthropic 协议（`AnthropicMessagesProvider`）在开启 `cacheTools` 且存在动态追加工具时，通过 `stableToolPrefixCount` 将 `cache_control` 锚定在最后一个常驻工具上，避免动态加载工具击穿整段工具缓存。
+2. **Fail-Closed `AccessScope` 交集与防探测**：
+   - 每轮仅暴露 `RunCheckpoint.discoveredTools ∩ 当前 AccessScope 授权池`；若策略收窄，已发现但不再授权的工具会自动剥离；
+   - 模型盲猜调用一个**授权范围内但尚未通过 `tool_search` 加载的延迟工具**时，`ToolBatchPreflight` 返回模型可自纠错的提示引导其先调用 `tool_search`；若工具不在 `AccessScope` 内，则保持标准越权拒绝，绝不泄露未授权工具存在性。
+3. **零 DDL 断点持久化（`RunCheckpoint.discoveredTools`）**：
+   - `tool_search` 结算时将新发现的工具名写入 `ToolResult.details()` 并随 `RunCheckpoint.discoveredTools` 在同一事务提交落盘（JSON 兼容演进，**无需 JDBC DDL 变更**）；
+   - 无论运行经历 HITL 审批挂起、进程重启还是上下文压缩（Compaction），已发现工具均完整保留不丢失。

@@ -1,17 +1,17 @@
 ---
 title: AI Coding Skill
-description: Install the official progressive-disclosure Ja 0.3.5 skill via npx skills add open-ja/ja so AI coding assistants generate accurate Ja code.
+description: Install the official progressive-disclosure Ja 0.3.6 skill via npx skills add open-ja/ja so AI coding assistants generate accurate Ja code.
 ---
 
 {/* @author kongweiguang */}
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-If you build Java backend applications on Ja 0.3.5 with **Claude Code**, **Cursor**, **Codex**, **Antigravity**, **Windsurf**, or **Cline**, install the official **`ja-agent` Skill**.
+If you build Java backend applications on Ja 0.3.6 with **Claude Code**, **Cursor**, **Codex**, **Antigravity**, **Windsurf**, or **Cline**, install the official **`ja-agent` Skill**.
 
 ## 1. One-Command Install (Recommended)
 
-Ja 0.3.5 ships a [Agent Skills](https://agentskills.io/)-compliant **multi-file progressive-disclosure** package (`skills/ja-agent/`): it uses minimal context at startup and loads focused `references/` guides only on demand.
+Ja 0.3.6 ships a [Agent Skills](https://agentskills.io/)-compliant **multi-file progressive-disclosure** package (`skills/ja-agent/`): it uses minimal context at startup and loads focused `references/` guides only on demand.
 
 <Tabs>
   <TabItem label="npx skills add (Recommended)">
@@ -50,18 +50,18 @@ Invoke-WebRequest `
 
 ```text
 skills/ja-agent/
-├── SKILL.md                         # Entry router: critical rules, anti-hallucination table, 17 child module coordinates
+├── SKILL.md                         # Entry router: critical rules, anti-hallucination table, 18 child module coordinates
 └── references/
-    ├── core-recipes.md              # -parameters, @JaTool objects/returns, streaming, Tree Session, OutputContracts, sub-runs
+    ├── core-recipes.md              # -parameters, @JaTool objects/returns, Deferred Tool Search (tool_search/BM25), TurnContext.latestUserText(), streaming, Tree Session, OutputContracts, sub-runs
     ├── hitl-and-durability.md       # SuspensionBatch, ask_user, EXTERNAL_CALL, PAUSED, ja_run_command, OUTCOME_UNKNOWN, C0409, drain()
-    ├── starters-and-sse.md          # Spring Boot 3.5 / Solon 4.1 unified ja.storage.*, Jackson 2 rules, split POST /runs + SSE reconnect
-    ├── extensions-and-testing.md    # SKILL.md spec, JDBC 12 tables, S3 blobs, Redis, MCP, Skills/JDBC Skills, Sandboxes (Local/Docker/K8s), Testkit
+    ├── starters-and-sse.md          # Spring Boot 3.5 / Solon 4.1 unified ja.storage.* & 25 Ja*Properties, split POST /runs + SSE reconnect, ProtocolSseBridge
+    ├── extensions-and-testing.md    # SKILL.md spec, JDBC 12 tables, S3 blobs, Redis, MCP, ja-protocol (5 protocols), Skills/JDBC Skills, Sandboxes (Local/Docker/K8s), Testkit
     └── error-codes.md               # Complete 28 JaErrorCode entries (A0100..C0409) & recovery actions
 ```
 
-## 2. High-Frequency API Anti-Hallucination Checklist (Ja 0.3.5)
+## 2. High-Frequency API Anti-Hallucination Checklist (Ja 0.3.6)
 
-| Common Mistake / Legacy API | Correct Ja 0.3.5 API |
+| Common Mistake / Legacy API | Correct Ja 0.3.6 API |
 | --- | --- |
 | `Ja.agent().sessionStore(store)` | **`Ja.agent().store(store)`** |
 | `session.prompt(text, operationKey)` | **`session.start(RunRequest.builder().text(text).operationKey(opKey).build())`** |
@@ -78,4 +78,5 @@ skills/ja-agent/
 | `new SandboxExtension(provider, policy)` | **`new SandboxExtension(provider)`** (single policy source `provider.policy()`) |
 | `new PromptSection(name, content, order)` | **`new PromptSection(name, order, content)`** (`order` before `content`) |
 | `run.events().onEvent(e -> ...)` expecting `AgentEvent` | Unwrap **`SequencedEvent<AgentEvent>`** via **`sequenced.event()`** |
+| `new McpServerConfig("docs", uri)` (removed 2-arg ctor) | **`McpServerConfig.http("docs", uri)`** or **`McpServerConfig.builder("docs", uri)...build()`** |
 | Wiring only `.middleware(obs)` for live gauges | Wire both **`.middleware(obs)`** and **`.operationalMetrics(obs.metrics())`** |

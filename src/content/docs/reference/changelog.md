@@ -1,11 +1,37 @@
 ---
-title: 变更日志与 v0.3.5 升级指南
-description: Ja 0.3.5 变更日志（18 工程 4 大正交分层、12 表 JDBC 零 BLOB、S3/Local/K8s/Redis、Phase 11/12 硬化与移除 9 个旧构造）及历史版本对照。
+title: 变更日志与 v0.3.6 升级指南
+description: Ja 0.3.6 变更日志（Phase 13 延迟工具搜索、ja-protocol 5 套多协议转接器、WireEventTranslator 可插拔协议流底座、25 个双框架配置属性、MySQL 8+ / JSONL 持久化硬化与 19 工程 / 18 子模块）及历史版本对照。
 ---
 
 <!-- @author kongweiguang -->
 
-## [0.3.5] — 2026-12-29（4 层模块重组与 Phase 11 / 12 生产闭环）
+## v0.3.6 (2026-12-30)
+
+Phase 13 正式发布：新增 `ja-protocol` 多协议转接器模块（总计 **19 个 Maven Reactor 工程 / 18 个子模块，70 个签名构件 / 140 文件**）、延迟工具搜索（BM25 + Prompt Cache 前缀锚定）、可插拔协议流底座 `WireEventTranslator`、双框架 25 个 `Ja*Properties` 1:1 镜像与核心/持久化深度硬化。
+
+### 新增与核心能力（Phase 13）
+- **新增 `ja-protocol` 多协议转接器模块**：零 Web 框架依赖，提供 `ProtocolAdapter`、`ProtocolAdapterRegistry`、`ProtocolAdapters`、`ProtocolMediaPolicy`、`ProtocolMediaGuard` 与 `ProtocolErrorPayload`，内置 **5 套协议适配器**——OpenAI Chat Completions（`openai-chat`）、Anthropic Messages（`anthropic-messages`）、Google Gemini（`google-gemini`）、AG-UI 1.0（`ag-ui`）与 Vercel AI SDK UI Message Stream v1（`vercel-ai-sdk`），5 套适配器统一暴露 `requestConverter()`（`parse(String)` / `toRunRequest(...)`）。
+- **延迟工具搜索（Deferred Tool Search）**：新增 `@JaTool(deferred = true, tags = ...)`、`ToolFlags.deferred` / `tags`、`ToolSearchOptions`、`ToolSearchStrategy`、纯 JDK 字段加权 **`Bm25ToolSearchStrategy`**（支持驼峰/下划线 + CJK unigram/bigram 分词与 DAG 记忆化 Schema 索引）、内置 **`ToolSearchTool`**（`tool_search`）、零 DDL `RunCheckpoint.discoveredTools` 持久化、`AccessScope` 交集校验，以及 **`AnthropicMessagesProvider`** 的 Prompt Cache 前缀锚定（`stableToolPrefixCount`）。
+- **可插拔协议流底座与外部记忆钩子**：新增 **`WireEventTranslator`**、**`WireTranslationSession`**、**`WireSessionContext`**（含 **`WireHistoryLookup`**，防止高速模型先完成导致空 SSE 流）、**`WireCompletionContext`**、**`WireFrame.Kind`**（`NAMED_EVENT` / `DATA` / `RAW_DATA` / `COMMENT`）与 5 参 `EventDelivery.open(..., WireEventTranslator)`；`TurnContext` 新增 **`turnInputMessages()`** 与 **`latestUserText()`**；`AgentRuntime.Builder` 新增可配置 **`contributorTimeout(Duration)`**（`ja.agent.context.contributor-timeout`）。
+- **MCP 配置升级与注解解析（`ja-mcp`）**：统一为 **`McpServerConfig.http(id, uri)`** 与 **`McpServerConfig.builder(id, uri)`**，新增 **`deferTools(boolean)`**、**`trustReadOnlyAnnotations(boolean)`** 及 **`McpToolAnnotations`** 解析。
+- **双框架 Starter 增强（`ja-spring-boot-starter` / `ja-solon-starter`）**：Spring Boot 与 Solon 1:1 镜像 **25 个 `Ja*Properties`** 配置类，新增 `ja.agent.tool-search.*`（`JaToolSearchAutoConfiguration`）、`ja.agent.context.contributor-timeout`（`JaContextProperties`）与 `ja.agent.protocol.*`（`JaProtocolAutoConfiguration` + **`ProtocolSseBridge`**，不强占默认 HTTP 路由）。
+
+### 持久化与内核硬化
+- **MySQL 8+ 与 12 表 JDBC 深化（`ja-store-jdbc`）**：MySQL 方言明确面向 **MySQL 8+**（`ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin`，不支持 MariaDB）；`ja_tool_intent` 新增独立可空 `projected_result_json` 与 `NOT NULL tool_origin_json`；`ja_checkpoint` 规范化持久化 `(tenant_id, user_id, session_id, run_id, revision, payload_json, updated_at_ms)`；优化树形会话血缘查询为数据库侧 **递归 CTE（Recursive CTE）**，并加固 Schema 校验与迁移边界。
+- **JSONL 本地存储原子提交与分段锁硬化（`ja-store-local`）**：加固 `JsonlAgentStore` 原子写入提交、尾行截断恢复与按会话粒度分段锁（Striped Lock），消除高并发写争用与重启残留半行风险。
+- **运行时、事件交付与分布式修复**：修复 `EventDelivery` 终态 TOCTOU 竞态与流中途连续序号断层检测（`DeliverySequenceTracker`）、`DefaultAgentRun` 全部 31 种 `AgentEvent`（28 里程碑 + 3 非里程碑）游标追踪、`PrepareTurnPhase` 外置附件零 BLOB IO 解码（`MessageCodec.fromJsonWithoutAttachments`）、`ExtensionRegistry` 动态 MCP 工具/提示分段重名冲突拦截、`RedisExecutionAdmission.acquireLease` 冷启动误超时，以及 Spring/Solon `AgentSseBridge` 响应头顺序与超时收口一致性。
+- **发布工程**：Maven Central 签名校验升级至 **70 个签名构件（140 文件）**。
+
+### 从 `0.3.5` 升级至 `0.3.6` 迁移要点
+
+| 变更维度 | `0.3.5` 写法 / 行为 | `0.3.6` 新写法 / 行为 |
+| --- | --- | --- |
+| Maven 版本坐标 | `0.3.5`（18 工程 / 17 子模块） | **`0.3.6`**（19 工程 / 18 子模块，新增可选模块 `ja-protocol`） |
+| MCP HTTP 配置构造 | `new McpServerConfig(id, uri)`（旧 2 参构造已移除） | **`McpServerConfig.http(id, uri)`** 或 **`McpServerConfig.builder(id, uri)...build()`**（支持 `.deferTools(...)` / `.trustReadOnlyAnnotations(...)`） |
+| 延迟工具搜索与协议桥接 | — | 按需开启 `ja.agent.tool-search.enabled=true` 或引入 `ja-protocol` + 注入 **`ProtocolSseBridge`** |
+| JDBC / MySQL 约束 | 12 表零 BLOB | 需确保 MySQL 版本为 **MySQL 8+**（不支持 MariaDB），并核对 `ja_tool_intent`（`projected_result_json` / `tool_origin_json`）与 `ja_checkpoint` 表结构 |
+
+## v0.3.5 (2026-12-29)
 
 ### 架构与模块重组（18 个 Reactor 工程 / 17 个子模块）
 - **统一短坐标与正交分层**：所有子模块去掉冗余 `agent-` 前缀，包名与 ArtifactId 严格对齐（`ja-core`、`ja-store-local`、`ja-store-jdbc`、`ja-blob-s3`、`ja-sandbox-core`、`ja-sandbox-docker`、`ja-sandbox-k8s`、`ja-skills`、`ja-skills-jdbc`、`ja-mcp`、`ja-observability`、`ja-redis`、`ja-spring-boot-starter`、`ja-solon-starter`、`ja-testkit`）。

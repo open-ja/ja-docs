@@ -5,7 +5,7 @@ description: Unified single-node local persistence (ja-store-local), S3-compatib
 
 {/* @author kongweiguang */}
 
-Ja `0.3.5` separates durable agent storage into pluggable, orthogonal modules under `storage/` and pairs them with a unified starter configuration (`ja.storage.*`). Zero database BLOBs are required: binary attachments and oversized tool outputs offload cleanly to local disk or S3-compatible object storage.
+Ja `0.3.6` separates durable agent storage into pluggable, orthogonal modules under `storage/` and pairs them with a unified starter configuration (`ja.storage.*`). Zero database BLOBs are required: binary attachments and oversized tool outputs offload cleanly to local disk or S3-compatible object storage.
 
 ## 1. Storage Architecture & Module Matrix
 
@@ -38,7 +38,7 @@ ja:
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-store-local</artifactId>
-  <version>0.3.5</version>
+  <version>0.3.6</version>
 </dependency>
 ```
 
@@ -79,7 +79,7 @@ try (LocalStorageBundle storage = LocalStorageBundle.open(Path.of("./ja-data"));
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-blob-s3</artifactId>
-  <version>0.3.5</version>
+  <version>0.3.6</version>
 </dependency>
 ```
 

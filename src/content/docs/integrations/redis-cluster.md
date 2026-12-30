@@ -17,7 +17,7 @@ description: 使用 RedisLiveEventChannel 实现跨节点流式 SSE 扇出，使
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-redis</artifactId>
-  <version>0.3.5</version>
+  <version>0.3.6</version>
 </dependency>
 ```
 

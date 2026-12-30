@@ -1,11 +1,11 @@
 ---
 title: Production Guide & Checklist
-description: Multi-replica deployment topology for Ja 0.3.5, two-phase drain() graceful shutdown, Nginx SSE config, 6-area launch checklist, and core alert rules.
+description: Multi-replica deployment topology for Ja 0.3.6, two-phase drain() graceful shutdown, Nginx SSE config, 6-area launch checklist, and core alert rules.
 ---
 
 <!-- @author kongweiguang -->
 
-Running Ja 0.3.5 in high-concurrency, multi-tenant, multi-replica production comes down to six pillars: **identity isolation, transactional persistence, SSE proxy config, crash recovery, sandbox boundaries, and metrics alerting**.
+Running Ja 0.3.6 in high-concurrency, multi-tenant, multi-replica production comes down to six pillars: **identity isolation, transactional persistence, SSE proxy config, crash recovery, sandbox boundaries, and metrics alerting**.
 
 ## 1. Recommended Production Topology
 

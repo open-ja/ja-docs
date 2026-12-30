@@ -1,11 +1,37 @@
 ---
-title: Changelog & v0.3.5 Migration
-description: Ja 0.3.5 changelog (4-layer modules, 12-table zero-BLOB JDBC schema, ja-store-local, ja-blob-s3, ja-sandbox-k8s, ja-redis, Phase 11–12 hardening, removed 9 legacy ctors) and prior release notes.
+title: Changelog & v0.3.6 Migration
+description: Ja 0.3.6 changelog (Phase 13 Deferred Tool Search, ja-protocol 5 wire adapters, WireEventTranslator, 25 dual-starter Ja*Properties, MySQL 8+ / JSONL hardening, 19 projects / 18 child modules) and prior release notes.
 ---
 
 {/* @author kongweiguang */}
 
-## [0.3.5] — 2026-12-29 (Orthogonal 4-Layer Architecture, Storage/Sandbox/Redis & Phase 11–12 Hardening)
+## v0.3.6 (2026-12-30)
+
+Phase 13 release introducing the zero-framework `ja-protocol` multi-protocol adapter module (**19 Maven reactor projects / 18 child modules, 70 signed artifacts / 140 files**), Deferred Tool Search with BM25 and Prompt Cache prefix anchoring, the pluggable `WireEventTranslator` wire-delivery layer, 25 mirrored `Ja*Properties` across Spring Boot and Solon, and deep core/storage hardening.
+
+### Added (Phase 13)
+- **New `ja-protocol` multi-protocol adapter module**: Zero web-framework dependencies; provides `ProtocolAdapter`, `ProtocolAdapterRegistry`, `ProtocolAdapters`, `ProtocolMediaPolicy`, `ProtocolMediaGuard`, and `ProtocolErrorPayload` covering **5 wire protocol adapters**—OpenAI Chat Completions (`openai-chat`), Anthropic Messages (`anthropic-messages`), Google Gemini (`google-gemini`), AG-UI 1.0 (`ag-ui`), and Vercel AI SDK UI Message Stream v1 (`vercel-ai-sdk`)—with unified `requestConverter()` (`parse(String)` / `toRunRequest(...)`) across all 5 adapters.
+- **Deferred Tool Search (`ja-core`, `ja-ai`)**: Added `@JaTool(deferred = true, tags = ...)`, `ToolFlags.deferred` / `tags`, `ToolSearchOptions`, `ToolSearchStrategy`, pure-JDK field-weighted **`Bm25ToolSearchStrategy`** (camelCase/snake_case + CJK unigram/bigram tokenization and DAG-memoized schema indexing), built-in **`ToolSearchTool`** (`tool_search`), zero-DDL `RunCheckpoint.discoveredTools` persistence, fail-closed `AccessScope` intersection, and Prompt Cache prefix anchoring (`stableToolPrefixCount` in `AnthropicMessagesProvider`).
+- **Pluggable wire delivery & memory hooks (`ja-core`)**: Added **`WireEventTranslator`**, **`WireTranslationSession`**, **`WireSessionContext`** (with **`WireHistoryLookup`** preventing empty SSE streams when fast models settle before attach), **`WireCompletionContext`**, **`WireFrame.Kind`** (`NAMED_EVENT`, `DATA`, `RAW_DATA`, `COMMENT`), and 5-arg `EventDelivery.open(..., WireEventTranslator)`; added **`TurnContext.turnInputMessages()`** / **`latestUserText()`** and configurable **`AgentRuntime.Builder.contributorTimeout(Duration)`** (`ja.agent.context.contributor-timeout`).
+- **MCP config factory & tool annotations (`ja-mcp`)**: Standardized on **`McpServerConfig.http(id, uri)`** and **`McpServerConfig.builder(id, uri)`** with **`deferTools(boolean)`** and **`trustReadOnlyAnnotations(boolean)`**, plus **`McpToolAnnotations`** parsing.
+- **Dual-starter auto-configuration & `ProtocolSseBridge` (`ja-spring-boot-starter`, `ja-solon-starter`)**: Mirrored **25 `Ja*Properties`** classes 1:1 across Spring Boot and Solon, adding `ja.agent.tool-search.*` (`JaToolSearchAutoConfiguration`), `ja.agent.context.contributor-timeout` (`JaContextProperties`), and `ja.agent.protocol.*` (`JaProtocolAutoConfiguration` + **`ProtocolSseBridge`**, without forcing default HTTP routes).
+
+### Changed & Hardened
+- **MySQL 8+ & 12-table JDBC hardening (`ja-store-jdbc`)**: MySQL dialect targets **MySQL 8+** (`ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin`, no MariaDB support); `ja_tool_intent` includes dedicated nullable `projected_result_json` and `NOT NULL tool_origin_json`; `ja_checkpoint` persists `(tenant_id, user_id, session_id, run_id, revision, payload_json, updated_at_ms)`; session lineage queries upgraded to SQL **recursive CTE** traversal alongside stricter schema verification.
+- **JSONL local store atomic commit & striped locking (`ja-store-local`)**: Hardened `JsonlAgentStore` with atomic write commits, torn-tail crash recovery, and per-session striped locking to eliminate concurrent write contention and partial-line corruption on restart.
+- **Runtime, event delivery & Redis root-cause fixes**: Fixed `EventDelivery` settled-state TOCTOU race and continuous mid-stream sequence gap detection (`DeliverySequenceTracker`), tracked all 31 `AgentEvent` records (28 milestones + 3 non-milestones) in `DefaultAgentRun`, prevented external-attachment decoding failure in `PrepareTurnPhase` via `MessageCodec.fromJsonWithoutAttachments`, rejected dynamic MCP tool/prompt-section collisions against base definitions in `ExtensionRegistry`, fixed `RedisExecutionAdmission.acquireLease` cold-start timeout false positive, and aligned Spring/Solon `AgentSseBridge` header order and timeout completion.
+- **Release engineering**: Updated Maven Central release verification to **70 signed artifacts (140 files)** across 19 projects / 18 child modules.
+
+### Upgrade Guide from `0.3.5` to `0.3.6`
+
+| Area | `0.3.5` | `0.3.6` |
+| --- | --- | --- |
+| Maven coordinates | `0.3.5` (18 projects / 17 child modules) | **`0.3.6`** (19 projects / 18 child modules, adding optional `ja-protocol`) |
+| MCP HTTP config creation | Legacy 2-arg `new McpServerConfig(id, uri)` (removed) | **`McpServerConfig.http(id, uri)`** or **`McpServerConfig.builder(id, uri)...build()`** (with `.deferTools(...)` / `.trustReadOnlyAnnotations(...)`) |
+| Deferred tool search & protocol bridge | — | Enable `ja.agent.tool-search.enabled=true` or add `ja-protocol` + inject **`ProtocolSseBridge`** |
+| JDBC / MySQL requirements | 12-table zero-BLOB schema | Ensure **MySQL 8+** (MariaDB unsupported) and verify `ja_tool_intent` (`projected_result_json` / `tool_origin_json`) and `ja_checkpoint` columns |
+
+## v0.3.5 (2026-12-29)
 
 ### Added
 - **4 orthogonal layers (18 Maven reactor projects / 17 child modules)** under `io.github.kongweiguang`:

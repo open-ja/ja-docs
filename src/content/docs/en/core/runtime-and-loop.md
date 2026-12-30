@@ -1,11 +1,11 @@
 ---
 title: Runtime, Dual Loop & Events
-description: Understand Ja 0.3.5's 6-phase RunEngine, dual-queue model, two-phase graceful drain(), CostPolicy, PendingQueuePolicy, and all 27 event types.
+description: Understand Ja 0.3.6's 6-phase RunEngine, dual-queue model, two-phase graceful drain(), CostPolicy, PendingQueuePolicy, all 31 event types, and WireEventTranslator.
 ---
 
 <!-- @author kongweiguang -->
 
-This page follows a user request end to end across the four pillars of Ja's core runtime: **object lifecycle & graceful drain**, **Pi dual loop & 6-phase `RunEngine`**, **profiles & runtime governance**, and **27 typed events with authoritative delivery (`REPLAY | LIVE`)**.
+This page follows a user request end to end across the four pillars of Ja's core runtime: **object lifecycle & graceful drain**, **Pi dual loop & 6-phase `RunEngine`**, **profiles & runtime governance**, and **31 typed events with authoritative delivery (`REPLAY | LIVE`) & `WireEventTranslator`**.
 
 ## 1. Core Objects & Responsibility Boundaries
 
@@ -35,7 +35,7 @@ flowchart TB
 
 ### `RuntimeState` & Two-Phase Graceful `drain()`
 
-Ja 0.3.5 models the runtime lifecycle explicitly via **`RuntimeState`**: `RUNNING` → `DRAINING` → `CLOSING` → `CLOSED`. During Kubernetes rolling deploys, call `runtime.drain(Duration)` first to stop accepting new runs and wait for active segments to converge, then call `close()`:
+Ja 0.3.6 models the runtime lifecycle explicitly via **`RuntimeState`**: `RUNNING` → `DRAINING` → `CLOSING` → `CLOSED`. During Kubernetes rolling deploys, call `runtime.drain(Duration)` first to stop accepting new runs and wait for active segments to converge, then call `close()`:
 
 ```java
 import io.github.kongweiguang.ja.agent.run.DrainResult;
@@ -146,7 +146,7 @@ PendingQueuePolicy queuePolicy = PendingQueuePolicy.defaults(); // 64 items, 2 M
 
 ### Dynamic Versioned `RunProfile`, `AccessScope` & `ProfileCeiling`
 
-Ja 0.3.4 decouples shared application-level infrastructure (`AgentRuntime`) from dynamic, immutable agent definitions (`RunProfile`), including a pure-dynamic mode (supply `profileResolver(...)` without requiring a static default model or profile):
+Ja 0.3.6 decouples shared application-level infrastructure (`AgentRuntime`) from dynamic, immutable agent definitions (`RunProfile`), including a pure-dynamic mode (supply `profileResolver(...)` without requiring a static default model or profile):
 
 - **`RunProfileResolver` & `InMemoryRunProfileRegistry`**: resolves active definitions by `(SessionKey, profileId)` and pinned historical versions by `(version, expectedFingerprint)`. `InMemoryRunProfileRegistry` uses atomic immutable snapshots, enforces immutability per `(scope, profileId, version)`, and records tenant tombstones so revoked tenant profiles never fall back to global entries.
 - **Three-state fail-closed `AccessScope`**: distinguishes `ALL`, `NONE`, and `ONLY(ids)` (`only(Set.of())` normalizes to `NONE`; legacy `fromLegacyAllowlist` helper removed), eliminating empty-set allowlist privilege escalation.
@@ -163,27 +163,30 @@ Ja 0.3.4 decouples shared application-level infrastructure (`AgentRuntime`) from
 | `.systemPrompt(String)` / `.promptSection(name, order, content)` | Empty | Base system prompt and ordered prompt sections |
 | `.tool(AgentTool)` / `.toolsFromObject(Object)` | Empty | Register programmatic or `@JaTool` tools |
 | `.extension(AgentExtension)` | Empty | Mount MCP / Skills / Sandbox extensions |
+| `.toolSearch(ToolSearchOptions)` | Disabled | Enable deferred tool search (`tool_search` + pure-JDK field-weighted `Bm25ToolSearchStrategy`) |
+| `.contributorTimeout(Duration)` | `5s` | Per-turn `ContextContributor` timeout (e.g. external memory/retrieval backends) |
 | `.middleware(AgentMiddleware)` / `.operationalMetrics(...)` | Empty | Mount middleware and the 7 live operational metrics |
 | `.budget(RunBudget)` / `.loopGuardPolicy(...)` / `.admissionPolicy(...)` | See above | Budget, loop-guard, and admission governance |
 | `.autoRecovery(boolean)` / `.recoveryInterval(Duration)` | `false` / `30s` | Background crash recovery scanner |
 | `.executingClaimLease(Duration)` / `.shutdownTimeout(Duration)` | `5m` / `5s` (`60s` / `15s` in Starters) | Execution lease and graceful shutdown timeout |
 
-## 6. 27 `AgentEvent` Types & Authoritative Delivery
+## 6. 31 `AgentEvent` Types, Authoritative Delivery & `WireEventTranslator`
 
-Ja models every observable runtime fact as `sealed interface AgentEvent` with **27 immutable records**. Except for high-frequency `MessageDelta` and `ToolExecutionUpdate`, all **25** others are persisted milestones (`isMilestone() == true`).
+Ja models every observable runtime fact as `sealed interface AgentEvent` with **31 immutable records**. Except for 3 high-frequency / live-relay events (`MessageDelta`, `ToolExecutionUpdate`, `SubRunEventForwarded`), all **28** others are persisted milestones (`isMilestone() == true`).
 
 | Group | Event Types (`eventType` wire name) | Milestone |
 | --- | --- | --- |
-| **Run & Turn** | `RunStarted`, `TurnStarted`, `TurnEnd`, `RunCompleted`, `RunFailed` | Yes |
+| **Run & Turn** | `RunStarted`, `TurnStarted`, `TurnEnd`, `RunCompleted`, `RunFailed` (serializes as `run.failed` / `run.cancelled`) | Yes |
 | **Model & Messages** | `ModelCallStarted`, `ModelCallEnded`, `MessageStart`, `MessageEnd`, `DraftReset` | Yes |
-| **High-Freq Deltas** | `MessageDelta`, `ToolExecutionUpdate` | **No** |
+| **Live-Only Deltas & Relay** | `MessageDelta`, `ToolExecutionUpdate`, `SubRunEventForwarded` | **No** |
 | **Tools & Unknown** | `ToolExecutionStart`, `ToolExecutionEnd`, `ToolOutcomeUnknown`, `ToolOutcomeResolved` | Yes |
 | **Context & Compaction** | `ContextUsageUpdated`, `ContextCompactionStarted`, `ContextCompactionEnded` | Yes |
-| **Suspension & Resume** | `SuspensionOpened`, `SuspensionItemResolved`, `RunSuspended`, `RunResumed` | Yes |
-| **Governance & Sub-runs** | `BudgetUpdated`, `LoopGuardTriggered`, `OutputCorrectionRequested`, `SubRunEnded` | Yes |
+| **Suspension, Pause & Recovery** | `SuspensionOpened`, `SuspensionItemResolved`, `RunSuspended`, `RunPaused`, `RunResumed`, `RunOutcomeUnknown` | Yes |
+| **Governance & Sub-runs** | `BudgetUpdated`, `LoopGuardTriggered`, `GuardrailTriggered`, `OutputCorrectionRequested`, `SubRunEnded` | Yes |
 
-### `DeliveryMode` & `EventDeliveryOptions`
+### `DeliveryMode`, `EventDeliveryOptions` & Pluggable `WireEventTranslator`
 
 - Every frame carries a 3-segment cursor ID (`journalCursor:streamEpoch:liveSequence`) and **`deliveryMode: REPLAY | LIVE`** (`LiveRunEvent`).
 - Tune backpressure, paging, and connection lifetime via `EventDeliveryOptions(subscriberBufferSize, replayPageSize, journalPollInterval, heartbeatInterval, maxSubscriptionLifetime)`.
-- During replay, `EventDelivery` skips historical `run.suspended` and `tool.outcome_unknown` milestones that have already been recovered until reaching the authoritative DB state.
+- During replay, `EventDelivery` skips historical `run.suspended` and `tool.outcome_unknown` milestones that have already been recovered until reaching the authoritative DB state, and continuously detects mid-stream sequence gaps.
+- **Pluggable stream wire translation**: the 5-arg `EventDelivery.open(runKey, cursor, sink, timeout, WireEventTranslator)` instantiates a per-connection stateful **`WireTranslationSession`** (with `WireSessionContext.historyLookup()` hydrating replayed milestones cleanly even when fast models finish before SSE attach) emitting 4 **`WireFrame.Kind`** values (`NAMED_EVENT`, `DATA`, `RAW_DATA`, `COMMENT`), powering all 5 adapters in [`ja-protocol`](/en/integrations/protocol).

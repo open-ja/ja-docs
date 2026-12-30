@@ -1,17 +1,17 @@
 ---
 title: AI 编程 Skill
-description: 通过 npx skills add open-ja/ja 一键安装 Ja 0.3.5 官方渐进式 Skill，让 AI 编程助手精准生成 Ja 代码。
+description: 通过 npx skills add open-ja/ja 一键安装 Ja 0.3.6 官方渐进式 Skill，让 AI 编程助手精准生成 Ja 代码。
 ---
 
 {/* @author kongweiguang */}
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-如果你正在使用 **Claude Code**、**Cursor**、**Codex**、**Antigravity**、**Windsurf** 或 **Cline** 等 AI 编程助手开发基于 Ja 0.3.5 的 Java 后端应用，直接安装官方 **`ja-agent` Skill** 即可。
+如果你正在使用 **Claude Code**、**Cursor**、**Codex**、**Antigravity**、**Windsurf** 或 **Cline** 等 AI 编程助手开发基于 Ja 0.3.6 的 Java 后端应用，直接安装官方 **`ja-agent` Skill** 即可。
 
 ## 1. 一键安装官方 Skill（推荐）
 
-Ja 0.3.5 提供符合 [Agent Skills](https://agentskills.io/) 规范的**多文件渐进披露**目录（`skills/ja-agent/`）：启动时只占极少上下文，按需加载 `references/` 中的专题配方，不会撑爆 AI 上下文窗口！
+Ja 0.3.6 提供符合 [Agent Skills](https://agentskills.io/) 规范的**多文件渐进披露**目录（`skills/ja-agent/`）：启动时只占极少上下文，按需加载 `references/` 中的专题配方，不会撑爆 AI 上下文窗口！
 
 <Tabs>
   <TabItem label="npx skills add (推荐)">
@@ -50,18 +50,18 @@ Invoke-WebRequest `
 
 ```text
 skills/ja-agent/
-├── SKILL.md                         # 主入口：红线规则、防幻觉清单、12 模块坐标、最小模板与路由索引
+├── SKILL.md                         # 主入口：红线规则、防幻觉清单、18 个子模块坐标、最小模板与路由索引
 └── references/
-    ├── core-recipes.md              # 流式事件、@JaTool/ToolOrigin、Tree Session、结构化输出、多模态、子任务
-    ├── hitl-and-durability.md       # SuspensionBatch、OUTCOME_UNKNOWN、CancelResult、C0409、drain()
-    ├── starters-and-sse.md          # Spring Boot 3.5 / Solon 4.1 YAML、拆分 POST /runs + SSE 重连
-    ├── extensions-and-testing.md    # 本地/S3、JDBC 12 表、MCP、Skills/JDBC、Sandbox、Docker/K8s、Redis、观测与 Testkit
+    ├── core-recipes.md              # 流式事件、@JaTool/ToolOrigin、延迟工具搜索 (tool_search/BM25)、TurnContext.latestUserText()、Tree Session、结构化输出、多模态、子任务
+    ├── hitl-and-durability.md       # SuspensionBatch、EXTERNAL_CALL、PAUSED、ja_run_command、OUTCOME_UNKNOWN、CancelResult、C0409、drain()
+    ├── starters-and-sse.md          # Spring Boot 3.5 / Solon 4.1 统一 ja.storage.* 与 25 个 Ja*Properties、拆分 POST /runs + SSE 重连、ProtocolSseBridge
+    ├── extensions-and-testing.md    # 本地/S3、JDBC 12 表、MCP、ja-protocol (5 套协议)、Skills/JDBC、Sandbox、Docker/K8s、Redis、观测与 Testkit
     └── error-codes.md               # 全部 28 个 JaErrorCode (A0100..C0409) 速查与恢复策略
 ```
 
-## 2. 高频 API 防幻觉速查（Ja 0.3.5）
+## 2. 高频 API 防幻觉速查（Ja 0.3.6）
 
-| 常见错误 / 旧版 `0.3.0–0.3.4` 写法 | Ja 0.3.5 正确写法 |
+| 常见错误 / 旧版 `0.3.0–0.3.5` 写法 | Ja 0.3.6 正确写法 |
 | --- | --- |
 | `Ja.agent().sessionStore(store)` | **`Ja.agent().store(store)`** |
 | `session.prompt(text, operationKey)` | **`session.start(RunRequest.builder().text(text).operationKey(opKey).build())`** |
@@ -78,4 +78,5 @@ skills/ja-agent/
 | `new SandboxExtension(provider, policy)` | **`new SandboxExtension(provider)`**（单一策略源 `provider.policy()`） |
 | `new PromptSection(name, content, order)` | **`new PromptSection(name, order, content)`**（`order` 在 `content` 之前） |
 | `run.events().onEvent(e -> ...)` 当 `AgentEvent` | 回调参数为 **`SequencedEvent<AgentEvent>`**，需用 **`sequenced.event()`** 解包 |
+| `new McpServerConfig("docs", uri)`（已移除 2 参构造） | **`McpServerConfig.http("docs", uri)`** 或 **`McpServerConfig.builder("docs", uri)...build()`** |
 | 只配 `.middleware(obs)` 期望看到实时 Gauge | 需同时配 **`.middleware(obs)`** 与 **`.operationalMetrics(obs.metrics())`** |

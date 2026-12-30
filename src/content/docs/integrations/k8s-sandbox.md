@@ -13,7 +13,7 @@ description: 使用 KubernetesSandboxProvider 与 KubernetesSandboxBackend 将�
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-sandbox-k8s</artifactId>
-  <version>0.3.5</version>
+  <version>0.3.6</version>
 </dependency>
 ```
 

@@ -1,6 +1,6 @@
 ---
 title: 架构总览与设计理念
-description: 理解 Ja 0.3.5 的极简微内核哲学、核心对象生命周期、18 个 Reactor 工程模块版图与 8 条运行时不变量。
+description: 理解 Ja 0.3.6 的极简微内核哲学、核心对象生命周期、19 个 Reactor 工程（18 个子模块）模块版图与 8 条运行时不变量。
 ---
 
 <!-- @author kongweiguang -->
@@ -16,7 +16,7 @@ description: 理解 Ja 0.3.5 的极简微内核哲学、核心对象生命周期
 | 直接调用厂商 LLM SDK | 上手快、控制直接 | 缺少多轮会话树、工具批并发、审批挂起恢复、崩溃恢复、预算/死循环保护与统一流式背压 |
 | Python / Node Agent 框架 | 社区示例多 | 需在 Java 业务系统旁维护跨语言服务、额外的部署/监控链路与鉴权同步成本 |
 | 重型一体化 AI 平台 | 内置 UI / 网关 / 向量库 | 将 Web 框架、数据库与厂商 SDK 深度耦合，难以嵌入现有多租户微服务体系 |
-| **Ja 0.3.5** | **纯 Java 21 嵌入式运行时、零厂商 SDK 绑定、事务化持久化、统一 HITL 挂起、崩溃恢复、多租户原生隔离** | 专注后端核心运行时与标准扩展，不内置聊天 UI 或特定厂商生态绑定 |
+| **Ja 0.3.6** | **纯 Java 21 嵌入式运行时、零厂商 SDK 绑定、事务化持久化、统一 HITL 挂起、崩溃恢复、多租户原生隔离** | 专注后端核心运行时与标准扩展，不内置聊天 UI 或特定厂商生态绑定 |
 
 ## 适用场景
 
@@ -46,17 +46,17 @@ flowchart LR
 
 ## 模块分层与仓库版图
 
-Ja 0.3.5 的根 Maven Reactor 包含 **18 个工程**（`ja-parent` + `ja-bom` + **16 个库/测试模块**），按核心、存储（`storage/`）、沙箱（`sandbox/`）、能力（`capabilities/`）与启动器（`starters/`）正交分层：
+Ja 0.3.6 的根 Maven Reactor 包含 **19 个工程**（`ja-parent` + **18 个子模块**：`ja-bom` + 17 个库/测试模块，含 12 个官方可选扩展），按核心、存储（`storage/`）、沙箱（`sandbox/`）、能力（`capabilities/`）与启动器（`starters/`）正交分层：
 
 ```mermaid
 flowchart TB
-    subgraph Reactor["Ja 0.3.5 Maven Reactor (18 工程 / 17 子模块)"]
+    subgraph Reactor["Ja 0.3.6 Maven Reactor (19 工程 / 18 子模块)"]
         direction TB
         Starters["starters/<br/>ja-spring-boot-starter · ja-solon-starter"]
         CoreMod["核心<br/>ja-core · ja-ai"]
         StorMod["storage/<br/>ja-store-local · ja-store-jdbc · ja-blob-s3"]
         SbxMod["sandbox/<br/>ja-sandbox-core · ja-sandbox-docker · ja-sandbox-k8s"]
-        CapMod["capabilities/<br/>ja-skills · ja-skills-jdbc · ja-mcp · ja-observability · ja-redis"]
+        CapMod["capabilities/<br/>ja-skills · ja-skills-jdbc · ja-mcp · ja-protocol · ja-observability · ja-redis"]
         Meta["辅助<br/>ja-bom · ja-testkit"]
     end
     Starters --> CoreMod
@@ -68,7 +68,7 @@ flowchart TB
 
 ### 能力优先的包结构（1:1 对齐 ArtifactId）
 
-Ja 0.3.5 保留了 DDD 的依赖倒置、聚合约束和端口隔离，同时去掉了公共 API 中机械的 `domain / application / infrastructure` 三层包壳，每个模块的根包名与 ArtifactId 严格一一对应：
+Ja 0.3.6 保留了 DDD 的依赖倒置、聚合约束和端口隔离，同时去掉了公共 API 中机械的 `domain / application / infrastructure` 三层包壳，每个模块的根包名与 ArtifactId 严格一一对应：
 
 | 模块 | 根包名 | 核心职责 |
 | --- | --- | --- |
@@ -82,11 +82,12 @@ Ja 0.3.5 保留了 DDD 的依赖倒置、聚合约束和端口隔离，同时去
 | `ja-sandbox-k8s` | `io.github.kongweiguang.ja.sandbox.k8s` | `KubernetesSandboxProvider`、`KubernetesSandboxBackend`、`KubernetesSandboxOptions` |
 | `ja-skills` | `io.github.kongweiguang.ja.skills` | `SkillsExtension`、`SkillScope`、`SkillCatalog`、`source/*`、`markdown/*` |
 | `ja-skills-jdbc` | `io.github.kongweiguang.ja.skills.jdbc` | `JdbcSkillSchema`（`ja_schema_version` + `ja_skill` 含 `updated_at_ms`）、`JdbcSkillSource`、`JdbcSkillWriter` |
-| `ja-mcp` | `io.github.kongweiguang.ja.mcp` | `McpExtension`、`McpClient`、`McpServerConfig`、`McpEndpointPolicy`、`DispatchState`、`transport/*` |
+| `ja-mcp` | `io.github.kongweiguang.ja.mcp` | `McpExtension`、`McpClient`、`McpServerConfig`（`http`/`builder`/`deferTools`）、`McpToolAnnotations`、`McpEndpointPolicy`、`DispatchState`、`transport/*` |
+| `ja-protocol` | `io.github.kongweiguang.ja.protocol` | 零 Web 框架依赖多协议转接器（OpenAI Chat / Anthropic Messages / Google Gemini / AG-UI 1.0 / Vercel AI SDK v1）、`ProtocolAdapter`、`ProtocolAdapters`、`ProtocolMediaPolicy` |
 | `ja-observability` | `io.github.kongweiguang.ja.observability` | `JaObservability`、`ObservabilityMiddleware`（37 项指标 + 7 项 Observation）、`OtelExecutionTraceBridge` |
 | `ja-redis` | `io.github.kongweiguang.ja.redis` | `RedisOptions`、`RedisLiveEventChannel`、`RedisExecutionAdmission`（Redis `TIME` Lua + `EVALSHA`） |
-| `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | `autoconfigure/*`（统一 `ja.storage.*`、`ModelRouteResolver`）、`actuator/JaHealthIndicator`、`properties/*`、`web/AgentSseBridge` |
-| `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | `JaSolonPlugin`、`autoconfigure/*`（统一 `ja.storage.*`、`ModelRouteResolver`）、`properties/*`、`web/AgentSseBridge` |
+| `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | `autoconfigure/*`（统一 `ja.storage.*`、`ModelRouteResolver`、25 个 `Ja*Properties`）、`actuator/JaHealthIndicator`、`web/AgentSseBridge`、`web/ProtocolSseBridge` |
+| `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | `JaSolonPlugin`、`autoconfigure/*`（统一 `ja.storage.*`、`ModelRouteResolver`、25 个 `Ja*Properties`）、`web/AgentSseBridge`、`web/ProtocolSseBridge` |
 | `ja-testkit` | `io.github.kongweiguang.ja.testkit` | `ScriptedModelScenario`、`RecordingTool`、`ApprovalScenario`、`ManualClock`、`FaultInjectingStore`、`StoreContract` |
 
 ## 8 条不可破坏的运行时不变量
@@ -113,4 +114,4 @@ Ja 0.3.5 保留了 DDD 的依赖倒置、聚合约束和端口隔离，同时去
 - 动手跑起第一个 Agent：[快速开始](/guide/quickstart)
 - 深入 6 阶段执行引擎与事件机制：[运行时、双层循环与事件体系](/core/runtime-and-loop)
 - 查看 3 套可直接落地的端到端实战配方：[端到端实战 Cookbook](/guide/cookbook)
-- 了解 11 大官方扩展模块：[扩展体系总览](/integrations/overview)
+- 了解 12 大官方扩展模块：[扩展体系总览](/integrations/overview)

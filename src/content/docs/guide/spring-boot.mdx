@@ -22,7 +22,7 @@ description: 使用 ja-spring-boot-starter 接入 Spring Boot 3.5，包含统一
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-spring-boot-starter</artifactId>
-    <version>0.3.5</version>
+    <version>0.3.6</version>
   </dependency>
 
   <!-- 如需暴露 SSE 端点，引入 Spring Web MVC -->
@@ -35,7 +35,7 @@ description: 使用 ja-spring-boot-starter 接入 Spring Boot 3.5，包含统一
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-store-jdbc</artifactId>
-    <version>0.3.5</version>
+    <version>0.3.6</version>
   </dependency>
 </dependencies>
 ```
@@ -73,6 +73,16 @@ ja:
     tool-output:
       offload:
         enabled: false
+    tool-search:
+      enabled: false
+      default-limit: 8
+      max-limit: 20
+    context:
+      contributor-timeout: 5s
+    protocol:
+      enabled: true
+      allow-remote-media-urls: false
+      max-inline-bytes: 20971520
     blob:
       s3:
         enabled: false
@@ -112,7 +122,7 @@ ja:
 ```
 
 :::tip[关于 `ModelRouteResolver`、`base-url` 与默认 `credential-id`]
-Ja 0.3.5 中 `ja.agent.model.provider` 默认为 **`null`**（由 `api` 推断），`ja.agent.model.credential-id` 默认为 **`null`**。**`provider` 只是可观测性标签，绝不会选择厂商端点或切换协议**——`provider: deepseek` 并不代表请求会发往 DeepSeek。
+Ja 0.3.6 中 `ja.agent.model.provider` 默认为 **`null`**（由 `api` 推断），`ja.agent.model.credential-id` 默认为 **`null`**。**`provider` 只是可观测性标签，绝不会选择厂商端点或切换协议**——`provider: deepseek` 并不代表请求会发往 DeepSeek。
 
 **接入第三方厂商（如 DeepSeek）时必须显式配置 `base-url`**（例如 `https://api.deepseek.com/v1`）。如果只写 `provider: deepseek` + `credential-id: DEEPSEEK_API_KEY` 却省略 `base-url`，请求仍会发往官方默认端点并失败。旧的 `endpoint` 类模型属性已废弃，启动时会快速失败，请统一改用 `base-url`。
 
@@ -225,8 +235,9 @@ Starter 通过自动配置类完成装配（全部受 `ja.agent.enabled=true` �
 
 1. **`JaObservabilityAutoConfiguration`**：当 classpath 存在 `ja-observability` 与 `MeterRegistry` Bean 且 `ja.agent.observability.enabled=true` 时，自动装配 `ObservabilityMiddleware`、绑定 `operationalMetrics(observability.metrics())`，并在存在 `opentelemetry-api` 时自动装配 `OtelExecutionTraceBridge`。
 2. **`JaAutoConfiguration` / `JaJdbcStoreAutoConfiguration` / `JaLocalStoreAutoConfiguration` / `JaS3BlobAutoConfiguration` / `JaRedisAutoConfiguration`**：按需注册默认 Bean（均带 `@ConditionalOnMissingBean`），按 `ja.storage.mode`（`JDBC > LOCAL > EPHEMERAL`）自动装配持久化后端，并按需接入 S3 对象存储与 Redis 分布式扩展。
-3. **`JaWebAutoConfiguration`**：当 classpath 存在 Spring MVC `SseEmitter` 与 `EventDelivery` 时，自动装配 `AgentSseBridge`。
-4. **`JaHealthIndicator`**：当引入 Spring Boot Actuator 时，自动注册健康检查指标，反映 `RuntimeState`（`RUNNING` / `DRAINING` / `CLOSING` / `CLOSED`）、本地活跃负载（`activeLocalRuns` / `activeLocalTools`）与可选 JDBC Schema 探针。
+3. **`JaWebAutoConfiguration` / `JaProtocolAutoConfiguration`**：当 classpath 存在 Spring MVC `SseEmitter` 与 `EventDelivery` 时，自动装配 `AgentSseBridge`；若同时引入了 `ja-protocol`，自动注册 `ProtocolAdapterRegistry` 与 `ProtocolSseBridge`（**默认不强制注册 HTTP 路由**，由业务 Controller 控制路由与鉴权，详见 [多协议转接器](/integrations/protocol)）。
+4. **`JaToolSearchAutoConfiguration`**：按 `ja.agent.tool-search.*` 装配 `ToolSearchOptions`（支持自定义 `ToolSearchStrategy` Bean 覆盖内置 `Bm25ToolSearchStrategy`）。
+5. **`JaHealthIndicator`**：当引入 Spring Boot Actuator 时，自动注册健康检查指标，反映 `RuntimeState`（`RUNNING` / `DRAINING` / `CLOSING` / `CLOSED`）、本地活跃负载（`activeLocalRuns` / `activeLocalTools`）与可选 JDBC Schema 探针。
 
 ### 宿主声明即可自动接入的 Bean
 
@@ -242,7 +253,8 @@ Starter 通过自动配置类完成装配（全部受 `ja.agent.enabled=true` �
 | `ContextContributor` / `PromptSection` | 多 Bean 排序收集 | 注入动态上下文或静态提示词分段 |
 | `RunProfile` / `OutputContract<?>` | 多 Bean 排序收集 | 预注册多套运行配置模板与结构化输出契约 |
 | `TurnPlanner` / `ModelRouter` / `CostEstimator` / `ExecutionTraceBridge` | 单 Bean 覆盖 | 定制路由、成本估算、每轮规划或 OTel 追踪桥接 |
-| `TokenEstimator` / `SummaryGenerator` / `CompactionStrategy` | 单 Bean 覆盖 | 定制 Token 估算、摘要生成器或压缩策略 |
+| `TokenEstimator` / `SummaryGenerator` / `CompactionStrategy` / `ToolSearchStrategy` | 单 Bean 覆盖 | 定制 Token 估算、摘要生成器、压缩策略或延迟工具搜索策略（覆盖内置 BM25） |
+| `ProtocolAdapter` | 多 Bean 收集 | 向自动装配的 `ProtocolAdapterRegistry` 追加或覆盖自定义线协议转接器 |
 | `ApprovalPolicy` / `SubRunPolicy` / `LiveEventChannel` / `Clock` | 单 Bean 覆盖 | 覆盖审批策略、子任务策略、事件通道或测试时钟 |
 | `AgentRuntimeCustomizer` | 多 Bean 按 `@Order` 排序 | 在 `builder.build()` 前执行最后一步编程式定制 |
 
@@ -298,4 +310,11 @@ Starter 通过自动配置类完成装配（全部受 `ja.agent.enabled=true` �
 | `ja.agent.subrun.*` | `max-depth=2`、`max-concurrent-children=4`、`inherit-attachments=false`、`enable-subtask-tool=false`、`allowed-tools=[]` |
 | `ja.agent.attachments.*` | `max-file-bytes=10485760`、`max-request-bytes=26214400`、`max-attachments-per-message=8`、`max-attachments-per-request=16` |
 | `ja.agent.sse.*` | `buffer-size=256`、`heartbeat-interval=15s`、`max-timeout=10m` |
+| `ja.agent.tool-search.*` | `enabled=false`、`default-limit=8`、`max-limit=20`（开启后启用延迟工具搜索 `tool_search`） |
+| `ja.agent.context.*` | `contributor-timeout=5s`（`ContextContributor` 每轮超时上限，便于接入 Mem0 / ReMe 等外部长期记忆） |
+| `ja.agent.protocol.*` | `enabled=true`、`include-reasoning=true`、`include-usage=true`、`emit-tool-results-as-text=false`、`allow-remote-media-urls=false`（SSRF 默认关闭）、`max-inline-bytes=20971520`（20 MiB）；存在 `ja-protocol` 时自动装配 `ProtocolAdapterRegistry` 与 `ProtocolSseBridge` |
 | `ja.agent.observability.*` | `enabled=true`、`metrics-enabled=true`、`tracing-enabled=false`、`histogram-enabled=false`、`allowed-providers=[openai, anthropic, google, mock]` |
+| `ja.agent.guardrail.*` | `enabled=false`、`prompt-injection-enabled=true`、`prompt-injection-mode=BLOCK`、`pii-redaction-enabled=true`、`max-input-chars=null`、`max-output-chars=null`、`max-output-guard-retries=2` |
+| `ja.agent.tool-output.offload.*` | `enabled=false`、`max-bytes=65536`、`max-lines=2000`、`preview-lines=50`、`preview-bytes=8192`、`max-entries=1024`、`max-total-bytes=67108864` |
+| `ja.agent.blob.s3.*` | `enabled=false`、`bucket`、`prefix=ja-attachments`、`region=us-east-1`、`endpoint-override`、`force-path-style=false`、`access-key-id`、`secret-access-key`、`request-timeout=30s`、`max-object-bytes=52428800` |
+| `ja.agent.redis.*` | `enabled=false`、`uri`、`host=localhost`、`port=6379`、`password`、`database=0`、`ssl=false`、`key-prefix=ja`、`connect-timeout=2s`、`socket-timeout=2s`、`permit-ttl=60s`、`max-total-connections=16`、`live-events-enabled=true`、`admission-enabled=true` |

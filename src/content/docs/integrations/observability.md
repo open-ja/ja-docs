@@ -5,7 +5,7 @@ description: 37 项低基数 Micrometer 指标（含 7 项实时运维指标）�
 
 <!-- @author kongweiguang -->
 
-`ja-observability` 将 Ja 运行时的全部 27 种 `AgentEvent` 及核心运维信号自动转换为 **37 项低基数 Micrometer 指标**（30 项事件指标 + 7 项实时运维指标）、**7 项 Micrometer `Observation`（含 OpenTelemetry `gen_ai.*` 语义约定）**，并提供可选的 **W3C Trace Context 虚拟线程传播桥接（`OtelExecutionTraceBridge`）**。
+`ja-observability` 将 Ja 运行时的全部 31 种 `AgentEvent` 及核心运维信号自动转换为 **37 项低基数 Micrometer 指标**（30 项事件指标 + 7 项实时运维指标）、**7 项 Micrometer `Observation`（含 OpenTelemetry `gen_ai.*` 语义约定）**，并提供可选的 **W3C Trace Context 虚拟线程传播桥接（`OtelExecutionTraceBridge`）**。
 
 ## 1. 引入依赖与完整接线
 
@@ -13,7 +13,7 @@ description: 37 项低基数 Micrometer 指标（含 7 项实时运维指标）�
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-observability</artifactId>
-  <version>0.3.5</version>
+  <version>0.3.6</version>
 </dependency>
 ```
 
@@ -41,7 +41,7 @@ AgentRuntime runtime = Ja.agent()
         .build();
 ```
 
-## 2. 7 项实时运维指标（Ja 0.3.5 持续内置）
+## 2. 7 项实时运维指标（Ja 0.3.6 持续内置）
 
 | 指标名 | 类型 | 说明 |
 | --- | --- | --- |
