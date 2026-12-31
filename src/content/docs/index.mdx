@@ -89,7 +89,7 @@ flowchart TB
     subgraph Ext["4 大正交扩展层 (按需引入)"]
         Stor["storage/: ja-store-local · ja-store-jdbc (5 表 WAL v2)"]
         Sbx["sandbox/: ja-sandbox-core · ja-sandbox-docker · ja-sandbox-k8s"]
-        Cap["capabilities/: ja-skills · ja-skills-jdbc · ja-mcp · ja-protocol · ja-observability · ja-redis"]
+        Cap["capabilities/: ja-skills · ja-mcp · ja-protocol · ja-observability · ja-redis"]
     end
 
     Direct --> Core

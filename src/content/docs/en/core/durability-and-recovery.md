@@ -36,7 +36,7 @@ Every adapter locks strictly in order **`Session → Run → Checkpoint → Inte
 Both lease renewal and cancellation intents are durable state:
 
 - **`renew(...)` returns `RenewResult`** carrying `LeaseStatus`: **`RENEWED` | `CANCEL_REQUESTED` | `FENCE_LOST`**. Lease renewals are driven by a shared **`SegmentLease`** timer dispatching virtual-thread renewals rather than one timer thread per active run.
-- **Unified durable `ja_run_command`**: cancellation, pause, and resume intents persist in `ja_run_command` (idempotent by `operation_key`), are drained before run phases, rejected transactionally if the run is already terminal, and checked atomically inside `FinishRun`.
+- **Unified durable control commands (5-table ACID WAL v2: `ja_session_wal` / `ja_session_index`)**: cancellation, pause, and resume intents persist atomically in the WAL (idempotent by `operation_key`), are drained before run phases, rejected transactionally if the run is already terminal, and checked atomically inside `FinishRun`.
 - **`store.requestCancel(CancelRequest)` returns `CancelResult`** carrying `state`, `newlyRequested`, and `terminal`. **Never assume returning means terminal `CANCELLED`**—handle `CANCEL_REQUESTED` separately!
 
 ### Versioned Profile Recovery & Hot-Update Idempotency (Ja 0.3.4)
@@ -58,7 +58,7 @@ if (!cancel.terminal()) {
 
 ## 4. Automated Crash Recovery (`RunRecoveryScanner`) & Stable Cursors
 
-With `autoRecovery(true)`, `RunRecoveryScanner` paginates recoverable runs via **`RecoveryCursor`**, refreshes `clock.instant()` before every `claim`, uses **`FOR UPDATE SKIP LOCKED`** on `ja_session` and `ja_run` with jittered backoff and candidate shuffling to avoid multi-replica lock contention, and decouples lightweight due-suspension scans (**`DueSuspensionCursor`**) from heavy recovery scans.
+With `autoRecovery(true)`, `RunRecoveryScanner` paginates recoverable runs via **`RecoveryCursor`**, refreshes `clock.instant()` before every `claim`, uses **`FOR UPDATE SKIP LOCKED`** on `ja_session_index` / `ja_session_wal` (5-table ACID WAL v2) with jittered backoff and candidate shuffling to avoid multi-replica lock contention, and decouples lightweight due-suspension scans (**`DueSuspensionCursor`**) from heavy recovery scans.
 
 ### Recovery Decision Rules for Tool Intents
 

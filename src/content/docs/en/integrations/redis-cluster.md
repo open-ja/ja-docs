@@ -10,7 +10,7 @@ description: Cross-node live SSE event fan-out (RedisLiveEventChannel) and clock
 - **`RedisLiveEventChannel`**: cross-node Pub/Sub fan-out for transient live streaming events (so a client subscribed to Node B receives token deltas produced by a run executing on Node A).
 - **`RedisExecutionAdmission`**: cluster-wide concurrency limits for tenant/global runs and per-run/global tool calls backed by atomic Lua scripts and Redis server `TIME`.
 
-Durable run state, checkpoints, and run commands (including cancellation and pause/resume) continue flowing through `JdbcAgentStore` and `ja_run_command` — Redis carries only transient fan-out and lease-pruned admission permits.
+Durable run state, checkpoints, and run commands (including cancellation and pause/resume) continue flowing through `JdbcAgentStore` and the 5-table ACID WAL v2 schema (`ja_session_wal` / `ja_session_index`) — Redis carries only transient fan-out and lease-pruned admission permits.
 
 ## 1. Dependencies & Starter Configuration
 
@@ -86,7 +86,7 @@ Both classes accept either `RedisOptions` (owning an internal `JedisPool`) or a 
 
 - **Shared single listener socket**: `JedisPubSubBridge` runs one lazily started daemon thread using dynamic `SUBSCRIBE` / `UNSUBSCRIBE`, so dozens of active runs share a single blocking connection instead of opening one thread per run.
 - **Half-open TCP detection & reconciliation**: a per-connection `PING` watchdog (`15s` interval, `5s` pong timeout) disconnects wedged sockets via `disconnect()` so the listener loop reconnects with exponential backoff (`100ms` to `5s`). `onUnsubscribe` reconciles active subscriptions so channels are never silently lost.
-- **Failure isolation**: publish failures are logged and swallowed because live events are transient and durable run journals (`ja_run_event`) remain the authoritative source of truth.
+- **Failure isolation**: publish failures are logged and swallowed because live events are transient and durable WAL records (`ja_session_wal`) remain the authoritative source of truth.
 
 ## 4. Distributed Concurrency Admission (`RedisExecutionAdmission`)
 

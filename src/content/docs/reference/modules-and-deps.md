@@ -38,7 +38,7 @@ Ja 0.3.6 的根 Maven Reactor 包含 **18 个工程**（`ja-parent` + **17 个�
 | 沙箱 | `ja-sandbox-core` | `io.github.kongweiguang.ja.sandbox` | 纯 JDK `Sandbox` SPI、`LocalSandboxProvider`、`ManagedSandboxProvider`（`destroyOnClose`、原子状态存储） |
 | 沙箱 | `ja-sandbox-docker` | `io.github.kongweiguang.ja.sandbox.docker` | Docker CLI 沙箱、`DockerSandboxProvider`、`DockerSecurityPolicy`、`OUTCOME_UNKNOWN` |
 | 沙箱 | `ja-sandbox-k8s` | `io.github.kongweiguang.ja.sandbox.k8s` | Kubernetes Pod 沙箱、`KubernetesSandboxProvider`、`KubernetesSandboxBackend`（Fabric8） |
-| 能力 | `ja-skills` | `io.github.kongweiguang.ja.skills` | 懒加载 `SKILL.md`、`SkillScope`、`SkillsExtension.scoped(...)`、`onSnapshotChanged` |
+| 能力 | `ja-skills` | `io.github.kongweiguang.ja.skills` | 懒加载 `SKILL.md`、`SkillScope`、`SkillsExtension.scoped(...)`、`onSnapshotChanged`、内置可选 JDBC 技能库（`io.github.kongweiguang.ja.skills.jdbc.*`） |
 | 能力 | `ja-mcp` | `io.github.kongweiguang.ja.mcp` | Streamable HTTP / stdio、`McpEndpointPolicy`、`DispatchState`、`deferTools` / `trustReadOnlyAnnotations`、会话 LRU+TTL、`onSnapshotChanged` |
 | 能力 | `ja-protocol` | `io.github.kongweiguang.ja.protocol` | 零 Web 框架依赖的多协议转接器（OpenAI Chat / Anthropic Messages / Google Gemini / AG-UI 1.0 / Vercel AI SDK v1）、`ProtocolAdapter`、`ProtocolAdapters`、`ProtocolMediaPolicy` |
 | 能力 | `ja-observability` | `io.github.kongweiguang.ja.observability` | **37 项**低基数指标、7 项 Observation、`OtelExecutionTraceBridge` |

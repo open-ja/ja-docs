@@ -1,6 +1,6 @@
 ---
 title: Skills 与 JDBC 技能库
-description: 从零编写规范的 SKILL.md、组织目录、配置多租户 SkillScope 隔离与优先级覆盖，以及使用 ja-skills-jdbc 单表数据库技能库。
+description: 从零编写规范的 SKILL.md、组织目录、配置多租户 SkillScope 隔离与优先级覆盖，以及使用 ja-skills 内置的可选 JDBC 单表技能库。
 ---
 
 <!-- @author kongweiguang -->
@@ -106,14 +106,14 @@ skills.onSnapshotChanged(() -> System.out.println("Skills 快照已刷新"));
 - 每轮推理通过 `ContextContributor` 按 `TurnContext.sessionKey()` 动态解析当前租户专属目录；
 - `read_skill` 执行时再次按 `ToolCallContext.sessionKey()` 复核权限（解析器返回 `null` 即 fail-closed 抛异常拒绝）。
 
-## 4. JDBC 技能库（`ja-skills-jdbc`）
+## 4. JDBC 技能库（内置于 `ja-skills`）
 
-完全独立于 `ja-store-jdbc`，仅依赖 `ja-skills` 与 JDK `javax.sql.DataSource`。
+可选的 JDBC 技能库支持（`io.github.kongweiguang.ja.skills.jdbc.*`）已直接内置在 `ja-skills` 中，完全独立于 `ja-store-jdbc`，仅依赖 JDK `javax.sql.DataSource`。
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-skills-jdbc</artifactId>
+  <artifactId>ja-skills</artifactId>
   <version>0.3.6</version>
 </dependency>
 ```

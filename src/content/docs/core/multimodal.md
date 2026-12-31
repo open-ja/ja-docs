@@ -35,10 +35,10 @@ session.prompt(multimodal);
 
 `ImageContent.url(...)` **完全绕过 `AttachmentBlobStore`**（不做字节拉取与 Blob 上传），在构造阶段由 **`ImageUrlValidator`** 执行**非阻塞 DNS 的纯语法 SSRF 校验**：
 
-- 仅允许 `http` / `https` 协议（最大长度 `8192`），拒绝控制字符与空白；
+- 仅允许 `http` / `https` 协议（校验时归一化为小写，最大长度 `8192`），拒绝控制字符、空白以及超出 `1..65535` 的非法 TCP 端口；
 - 拒绝 userinfo（`user:pass@`）、主机名中的 `%` 编码/zone ID、`localhost` / `*.localhost`；
-- 拒绝非规范数字/简写 IPv4（十进制整数、十六进制、八进制或少于 4 段），并拦截私有、回环、链路本地/云元数据（`169.254.0.0/16`）、CGNAT（`100.64.0.0/10`）、组播与保留 IPv4/IPv6 地址（含 IPv4 映射 IPv6）；
-- 在 `toString()`、摘要文本与 SSE 线事件中自动脱敏查询参数与 fragment（防止预签名 URL Token 泄露）。
+- 拒绝非规范数字/简写 IPv4（十进制整数、十六进制、八进制或少于 4 段），并拦截私有、回环、链路本地/云元数据（`169.254.0.0/16`）、CGNAT（`100.64.0.0/10`）、组播、保留/TEST-NET IPv4/IPv6 地址段，以及特殊过渡 IPv6 地址：IPv4 映射 IPv6（`::ffff:0:0/96`）、IPv4 兼容 IPv6（`::/96`）、NAT64（`64:ff9b::/96`、`64:ff9b:1::/48`）、IPv4 转换（`::ffff:0:0:0/96`）、6to4（`2002::/16`）、Teredo（`2001:0000::/32`）和已废弃的 site-local（`fec0::/10`）；
+- 在 `toString()`、摘要文本与 SSE 线事件中自动脱敏查询参数与 fragment（防止预签名 URL Token 泄露）；无法解析或 opaque 的输入在日志中统一返回 `<invalid-url>`。
 
 | Provider 协议 | `ImageContent.url(...)` 映射 |
 | --- | --- |
@@ -61,7 +61,7 @@ session.prompt(multimodal);
 | `maxAttachmentsPerMessage` | `8` | `ja.agent.attachments.max-attachments-per-message` |
 | `maxAttachmentsPerRequest` | `16` | `ja.agent.attachments.max-attachments-per-request` |
 
-实际生效上限取 `AttachmentLimits.intersect(runtimeLimits, modelCapabilities.attachmentLimits)`；若完全禁用附件可传 `AttachmentLimits.none()`。
+实际生效上限取 `runtimeLimits.intersect(modelCapabilities.attachmentLimits())`；若完全禁用附件可传 `AttachmentLimits.none()`。
 
 ## 3. 附件持久化方式（内联 ACID / 本地 / 自定义 Blob SPI）
 

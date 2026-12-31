@@ -35,10 +35,10 @@ session.prompt(multimodal);
 
 `ImageContent.url(...)` **bypasses `AttachmentBlobStore` completely** (no byte fetch or blob upload). At construction time, **`ImageUrlValidator`** performs **syntactic, non-DNS-blocking SSRF validation**:
 
-- Permits only `http` / `https` schemes (max length `8192`) without whitespace or ISO control characters;
+- Permits only `http` / `https` schemes (normalized to lowercase, max length `8192`) without whitespace or ISO control characters, and rejects invalid TCP ports outside `1..65535`;
 - Rejects userinfo (`user:pass@`), `%`-encoded host sequences / zone IDs, `localhost`, and `*.localhost`;
-- Rejects non-canonical numeric/shorthand IPv4 forms (decimal, hex, octal, or fewer than 4 octets) and blocks private, loopback, link-local / cloud metadata (`169.254.0.0/16`), CGNAT (`100.64.0.0/10`), multicast, and reserved IPv4/IPv6 ranges (including IPv4-mapped IPv6);
-- Redacts query/fragment tokens (and malformed userinfo) in `toString()`, summary transcripts, and SSE wire events.
+- Rejects non-canonical numeric/shorthand IPv4 forms (decimal, hex, octal, or fewer than 4 octets) and blocks private, loopback, link-local / cloud metadata (`169.254.0.0/16`), CGNAT (`100.64.0.0/10`), multicast, and reserved/TEST-NET IPv4/IPv6 ranges, as well as IPv4-mapped (`::ffff:0:0/96`), IPv4-compatible (`::/96`), NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), IPv4-translated (`::ffff:0:0:0/96`), 6to4 (`2002::/16`), Teredo (`2001:0000::/32`), and deprecated site-local (`fec0::/10`) IPv6 ranges;
+- Redacts query/fragment tokens (and malformed userinfo) in `toString()`, summary transcripts, and SSE wire events, returning `<invalid-url>` in logs for unparseable or opaque inputs.
 
 | Provider API | `ImageContent.url(...)` Mapping |
 | --- | --- |
@@ -61,7 +61,7 @@ session.prompt(multimodal);
 | `maxAttachmentsPerMessage` | `8` | `ja.agent.attachments.max-attachments-per-message` |
 | `maxAttachmentsPerRequest` | `16` | `ja.agent.attachments.max-attachments-per-request` |
 
-Effective limits are `AttachmentLimits.intersect(runtimeLimits, modelCapabilities.attachmentLimits)`. Use `AttachmentLimits.none()` to disable attachments entirely.
+Effective limits are `runtimeLimits.intersect(modelCapabilities.attachmentLimits())`. Use `AttachmentLimits.none()` to disable attachments entirely.
 
 ## 3. Attachment Persistence (ACID Inline / Local / Custom Blob SPI)
 

@@ -1,6 +1,6 @@
 ---
 title: Skills & JDBC Skills
-description: Author valid SKILL.md files from scratch, organize directories, configure priority overrides and multi-tenant SkillScope isolation, and persist skills in ja-skills-jdbc.
+description: Author valid SKILL.md files from scratch, organize directories, configure priority overrides and multi-tenant SkillScope isolation, and persist skills using the optional JDBC skill store built into ja-skills.
 ---
 
 <!-- @author kongweiguang -->
@@ -106,14 +106,14 @@ In multi-tenant SaaS, **never place tenant-private skills in a global static `Pr
 - Each turn resolves the caller tenant's catalog dynamically via `ContextContributor` using `TurnContext.sessionKey()`;
 - `read_skill` re-checks scope via `ToolCallContext.sessionKey()` on every call (returning `null` fails closed).
 
-## 4. JDBC Skill Store (`ja-skills-jdbc`)
+## 4. JDBC Skill Store (built into `ja-skills`)
 
-Completely independent of `ja-store-jdbc`; depends only on `ja-skills` and JDK `javax.sql.DataSource`.
+Optional JDBC skill persistence (`io.github.kongweiguang.ja.skills.jdbc.*`) is built directly into `ja-skills`, completely independent of `ja-store-jdbc` and requiring only JDK `javax.sql.DataSource`.
 
 ```xml
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-skills-jdbc</artifactId>
+  <artifactId>ja-skills</artifactId>
   <version>0.3.6</version>
 </dependency>
 ```

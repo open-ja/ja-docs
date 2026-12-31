@@ -38,7 +38,7 @@ The root Maven Reactor of Ja `0.3.6` contains **18 projects** (`ja-parent` + **1
 | Sandbox | `ja-sandbox-core` | `io.github.kongweiguang.ja.sandbox` | Pure-JDK `SandboxProvider`, `SandboxExtension`, `LocalSandboxProvider`, `ManagedSandboxProvider` (`destroyOnClose`), atomic `SandboxStateStore` |
 | Sandbox | `ja-sandbox-docker` | `io.github.kongweiguang.ja.sandbox.docker` | `DockerSandboxProvider`, `DockerSandboxBackend`, `DockerSecurityPolicy`, container reuse, `OUTCOME_UNKNOWN` |
 | Sandbox | `ja-sandbox-k8s` | `io.github.kongweiguang.ja.sandbox.k8s` | `KubernetesSandboxProvider`, `KubernetesSandboxBackend`, non-root hardened Pods, `activeDeadlineSeconds` |
-| Capabilities | `ja-skills` | `io.github.kongweiguang.ja.skills` | Lazy `SKILL.md`, `SkillScope`, `SkillsExtension.scoped(...)`, `onSnapshotChanged` |
+| Capabilities | `ja-skills` | `io.github.kongweiguang.ja.skills` | Lazy `SKILL.md`, `SkillScope`, `SkillsExtension.scoped(...)`, `onSnapshotChanged`, optional built-in JDBC skill support (`io.github.kongweiguang.ja.skills.jdbc.*`) |
 | Capabilities | `ja-mcp` | `io.github.kongweiguang.ja.mcp` | Streamable HTTP / stdio, `McpEndpointPolicy`, `DispatchState`, `deferTools` / `trustReadOnlyAnnotations`, LRU+TTL sessions, `onSnapshotChanged` |
 | Capabilities | `ja-protocol` | `io.github.kongweiguang.ja.protocol` | Zero-framework wire protocol adapters (OpenAI Chat, Anthropic Messages, Gemini, AG-UI 1.0, Vercel AI SDK v1), `ProtocolAdapter`, `ProtocolAdapters`, `ProtocolMediaPolicy` |
 | Capabilities | `ja-observability` | `io.github.kongweiguang.ja.observability` | **37** low-cardinality metrics, 7 Observations, `OtelExecutionTraceBridge` |

@@ -66,7 +66,7 @@ ja:
 
 ## 4. Storage, Externalization & Atomic Cleanup
 
-- **Self-contained ACID persistence**: attachments default to inline `ja_session_attachment.payload_bytes`, and offloaded tool outputs persist in `ja_tool_output` via `JdbcToolOutputStore` (auto-registered in Spring Boot and Solon starters).
+- **Self-contained ACID persistence**: attachments default to inline `ja_session_attachment.payload_bytes`, and offloaded tool outputs persist in `ja_tool_output` via `JdbcToolOutputStore` (auto-wired in Spring Boot and Solon starters when `ja.agent.tool-output.offload.enabled=true`, default `false`).
 - **Optional external blob storage**: supplying a custom non-`InMemoryAttachmentBlobStore` bean (for OSS/MinIO/S3) automatically switches `JdbcAgentStore` to external `blob_ref` storage. See [Storage & Blob Stores](/en/integrations/storage-and-blobs).
 - **Atomic purge**: `JdbcAgentStore.delete(...)`, `purge(...)`, and `purgeArchivedSessionsBefore(...)` purge matching `ja_tool_output` rows inside the same ACID transaction.
 - **Strict schema verification**: `install()` and `verify()` check all 5 tables, required columns, and `ja_schema_meta.schema_version = 2`, failing fast with `SessionStorageException` on mismatches or legacy layouts.

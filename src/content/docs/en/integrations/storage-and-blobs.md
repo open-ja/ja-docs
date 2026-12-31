@@ -15,7 +15,7 @@ Ja `0.3.6` keeps storage lean with two orthogonal modules under `storage/`: **`j
 | Sessions & runs | `sessions/` (JSONL) | `ja_session_index` + `ja_session_wal` (`schema_version = 2`) |
 | Attachment binaries | `blobs/` (`LocalFileAttachmentBlobStore`, 64-char SHA-256 dir + sidecars) | ACID inline **`ja_session_attachment.payload_bytes`** by default (no hidden local `blobs/` dir; custom bean switches to `blob_ref`) |
 | Offloaded tool outputs | `tool-outputs/` (`LocalFileToolOutputStore`) | `ja_tool_output` (`JdbcToolOutputStore`, standalone without FK; purged atomically in `delete/purge/purgeArchivedSessionsBefore`) |
-| Starter auto-wiring | `LocalStorageBundle` owns all 3 stores | `JdbcAgentStore` (inline) + `JdbcToolOutputStore`; no fallback `InMemoryAttachmentBlobStore` bean |
+| Starter auto-wiring | `LocalStorageBundle` owns all 3 stores (`ToolOutputStore` auto-wiring requires `ja.agent.tool-output.offload.enabled=true`, default `false`) | `JdbcAgentStore` (inline) + `JdbcToolOutputStore` when `ja.agent.tool-output.offload.enabled=true` (default `false`); no fallback `InMemoryAttachmentBlobStore` bean |
 
 ## 2. Unified Starter Storage Resolution (`ja.storage.*`)
 
@@ -31,7 +31,7 @@ ja:
       auto-install-schema: false # verify schema at startup; install DDL explicitly in prod
 ```
 
-- **`auto` (default)**: activates `JdbcAgentStore` + `JdbcToolOutputStore` when `ja-store-jdbc` and a `DataSource` bean are present; otherwise opens a `LocalStorageBundle` at `ja.storage.local.dir` if `ja-store-local` is on the classpath; otherwise falls back to transient `InMemoryAgentStore` + `InMemoryAttachmentBlobStore` with an explicit startup warning.
+- **`auto` (default)**: activates `JdbcAgentStore` (and `JdbcToolOutputStore` when `ja.agent.tool-output.offload.enabled=true`, default `false`) when `ja-store-jdbc` and a `DataSource` bean are present; otherwise opens a `LocalStorageBundle` at `ja.storage.local.dir` if `ja-store-local` is on the classpath; otherwise falls back to transient `InMemoryAgentStore` + `InMemoryAttachmentBlobStore` with an explicit startup warning.
 - **`jdbc` / `local` / `ephemeral`**: enforces the chosen backend and fails fast if its module or `DataSource` is missing.
 
 ## 3. Single-Node Local Bundle (`ja-store-local`)
@@ -65,9 +65,10 @@ try (LocalStorageBundle storage = LocalStorageBundle.open(Path.of("./ja-data"));
      AgentRuntime runtime = Ja.agent()
              .model(model)
              .store(storage.agentStore())
-             .attachmentBlobStore(storage.attachmentBlobStore())
              .toolOutputStore(storage.toolOutputStore())
              .build()) {
+    // LocalStorageBundle.agentStore() already owns local blobs internally;
+    // AttachmentBlobStore is passed to JdbcAgentStore or BlobToolOutputStore, not Ja.agent().
     // Sessions, attachments, and offloaded tool outputs all survive restarts.
 }
 ```
@@ -122,9 +123,9 @@ public final class OssAttachmentBlobStore implements AttachmentBlobStore {
 
 | Backend | Module | Behavior |
 | --- | --- | --- |
-| `InMemoryToolOutputStore` | `ja-core` | Ephemeral bounded LRU cache (dev/tests or ephemeral mode) |
-| `LocalFileToolOutputStore` | `ja-store-local` | Restart-durable files under `{dataDir}/tool-outputs/` |
-| `JdbcToolOutputStore` | `ja-store-jdbc` | Persists in `ja_tool_output`; auto-registered in JDBC mode and usable standalone |
+| `InMemoryToolOutputStore` | `ja-core` | Ephemeral bounded LRU cache (auto-wired only when `ja.agent.tool-output.offload.enabled=true`, default `false`) |
+| `LocalFileToolOutputStore` | `ja-store-local` | Restart-durable files under `{dataDir}/tool-outputs/` (auto-wired only when `ja.agent.tool-output.offload.enabled=true`, default `false`) |
+| `JdbcToolOutputStore` | `ja-store-jdbc` | Persists in `ja_tool_output`; usable standalone (auto-wired only when `ja.agent.tool-output.offload.enabled=true`, default `false`) |
 | `BlobToolOutputStore` | `ja-core` | Optional stateless adapter over any custom persistent `AttachmentBlobStore` (`resolveStorageKey` + `deleteByPrefix("out-")`) |
 
 ```yaml
@@ -132,11 +133,13 @@ ja:
   agent:
     tool-output:
       offload:
-        enabled: true
+        enabled: true # default false; enables offloading and auto-wires InMemory / LocalFile / JdbcToolOutputStore
         max-bytes: 65536
         max-lines: 2000
-        preview-lines: 50
-        preview-bytes: 8192
+        preview-lines: 20
+        preview-bytes: 2048
+        max-entries: 256
+        max-total-bytes: 33554432
 ```
 
 When enabled, oversized outputs persist to the active `ToolOutputStore` and expose the built-in read-only **`ReadToolOutputTool`** (`read_tool_output`, marked `prunable = false`) for paging (up to `500` lines/call, default `200`) and literal substring search (up to `200` matches/call, default `50`).

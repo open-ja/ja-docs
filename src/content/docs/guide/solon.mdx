@@ -46,9 +46,9 @@ description: 使用 ja-solon-starter 接入 Solon 4.1，包含统一 ja.storage.
 Solon Starter 通过 `JaPropertiesBinder` 做显式属性绑定，同时兼容 **kebab-case**（如 `max-turns`）与 **camelCase**（如 `maxTurns`），支持时长简写（`ms` / `s` / `m` / `h` / `d` 以及 ISO-8601 `PT...`）和逗号分隔列表，完整支持统一 **`ja.storage.*`**（`mode: auto | jdbc | local | ephemeral`、`local.dir`、`jdbc.auto-install-schema`）、`ja.agent.guardrail.*`、`ja.agent.tool-output.offload.*`、`ja.agent.tool-search.*`、`ja.agent.context.contributor-timeout`、`ja.agent.protocol.*`、`ja.agent.redis.*`、`model.base-url`、`model.temperature`、`http.*`、`pending-queue.*`、`budget.cost-policy`、`sse.max-timeout` 与三态 `auto-recovery`。
 
 存储装配语义与 Spring Boot Starter 一致：
-- **JDBC 模式**：`JdbcAgentStore` 默认将附件内联存入 `ja_session_attachment.payload_bytes`（除非显式注册非 `InMemoryAttachmentBlobStore` 的自定义 `AttachmentBlobStore` Bean），不注册兜底 `InMemoryAttachmentBlobStore` Bean，并自动注册 `JdbcToolOutputStore`；
-- **Local 模式**：`LocalStorageBundle` 统一管理 `sessions/`、`blobs/` 与 `tool-outputs/`；
-- **Ephemeral 模式**（或 `auto` 下无存储模块）：使用 `InMemoryAgentStore` + `InMemoryAttachmentBlobStore`（开启工具输出卸载时装配 `InMemoryToolOutputStore`，或当存在自定义持久化 `AttachmentBlobStore` Bean 时适配为 `BlobToolOutputStore`）。
+- **JDBC 模式**：`JdbcAgentStore` 默认将附件内联存入 `ja_session_attachment.payload_bytes`（除非显式注册非 `InMemoryAttachmentBlobStore` 的自定义 `AttachmentBlobStore` Bean），不注册兜底 `InMemoryAttachmentBlobStore` Bean，并在开启 `ja.agent.tool-output.offload.enabled=true`（默认 `false`）时自动装配 `JdbcToolOutputStore`；
+- **Local 模式**：`LocalStorageBundle` 统一管理 `sessions/`、`blobs/` 与 `tool-outputs/`（`LocalFileToolOutputStore` 自动装配受 `ja.agent.tool-output.offload.enabled=true` 控制，默认 `false`）；
+- **Ephemeral 模式**（或 `auto` 下无存储模块）：使用 `InMemoryAgentStore` + `InMemoryAttachmentBlobStore`（开启 `ja.agent.tool-output.offload.enabled=true` 时装配 `InMemoryToolOutputStore`，或当存在自定义持久化 `AttachmentBlobStore` Bean 时适配为 `BlobToolOutputStore`）。
 
 ```yaml
 ja:

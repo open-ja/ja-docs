@@ -17,7 +17,7 @@ Starter 通过统一的 **`ja.storage.*`** 配置自动按 **`JDBC > LOCAL > EPH
 | 会话与运行状态 | `sessions/`（JSONL） | `ja_session_index` + `ja_session_wal`（`schema_version = 2`） |
 | 附件二进制载荷 | `blobs/`（`LocalFileAttachmentBlobStore`，64 位 SHA-256 目录 + sidecar） | 默认 ACID 内联 **`ja_session_attachment.payload_bytes`**（无隐藏本地 `blobs/` 目录；提供自定义 Bean 时改存 `blob_ref`） |
 | 超长工具输出 | `tool-outputs/`（`LocalFileToolOutputStore`） | `ja_tool_output`（`JdbcToolOutputStore`，独立无外键，随会话删除同事务原子清理） |
-| Starter 默认装配 | `LocalStorageBundle` 统一管理 3 个子存储 | `JdbcAgentStore`（内联附件）+ `JdbcToolOutputStore`；**不**注册兜底 `InMemoryAttachmentBlobStore` |
+| Starter 默认装配 | `LocalStorageBundle` 统一管理 3 个子存储（`ToolOutputStore` 自动装配受 `ja.agent.tool-output.offload.enabled=true` 控制，默认 `false`） | `JdbcAgentStore`（内联附件）+ 开启 `ja.agent.tool-output.offload.enabled=true`（默认 `false`）时自动装配 `JdbcToolOutputStore`；**不**注册兜底 `InMemoryAttachmentBlobStore` |
 
 ## 2. 单机重启耐久：`ja-store-local`
 
@@ -48,9 +48,10 @@ try (LocalStorageBundle storage = LocalStorageBundle.open(Path.of("./ja-data"));
      AgentRuntime runtime = Ja.agent()
              .model(model)
              .store(storage.agentStore())
-             .attachmentBlobStore(storage.attachmentBlobStore())
              .toolOutputStore(storage.toolOutputStore())
              .build()) {
+    // LocalStorageBundle.agentStore() 已内置管理本地 blobs/，无需在 Ja.agent() 上重复传入 AttachmentBlobStore
+    // （AttachmentBlobStore 仅用于传入 JdbcAgentStore 或 BlobToolOutputStore）。
     // 进程重启后会话、二进制附件与卸载工具输出全部自动保留
 }
 ```
@@ -105,9 +106,9 @@ public final class OssAttachmentBlobStore implements AttachmentBlobStore {
 
 | 实现类 | 所在模块 | 说明 |
 | --- | --- | --- |
-| `InMemoryToolOutputStore` | `ja-core` | 进程内有界 LRU（临时/测试） |
-| `LocalFileToolOutputStore` | `ja-store-local` | 本地 `tool-outputs/` 目录持久化 |
-| `JdbcToolOutputStore` | `ja-store-jdbc` | 写入 `ja_tool_output` 表，JDBC 模式下自动注册，可独立使用 |
+| `InMemoryToolOutputStore` | `ja-core` | 进程内有界 LRU（临时/测试；Starter 自动装配需 `ja.agent.tool-output.offload.enabled=true`） |
+| `LocalFileToolOutputStore` | `ja-store-local` | 本地 `tool-outputs/` 目录持久化（Starter 自动装配需 `ja.agent.tool-output.offload.enabled=true`） |
+| `JdbcToolOutputStore` | `ja-store-jdbc` | 写入 `ja_tool_output` 表，可独立使用（Starter 自动装配需 `ja.agent.tool-output.offload.enabled=true`） |
 | `BlobToolOutputStore` | `ja-core` | 可选无状态适配器，直接复用自定义持久化 `AttachmentBlobStore` |
 
 Spring Boot 与 Solon Starter 统一使用 **`ja.storage.*`**：
@@ -124,11 +125,13 @@ ja:
   agent:
     tool-output:
       offload:
-        enabled: true
+        enabled: true # 默认 false；开启后才会自动装配 InMemory / LocalFile / JdbcToolOutputStore 并启用卸载
         max-bytes: 65536
         max-lines: 2000
         preview-lines: 20
-        preview-bytes: 4096
+        preview-bytes: 2048
+        max-entries: 256
+        max-total-bytes: 33554432
 ```
 
 :::tip[工具输出卸载与 `ReadToolOutputTool`]

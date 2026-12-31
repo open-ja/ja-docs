@@ -36,7 +36,7 @@ Ja 0.3.6 通过 **统一 `AgentStore` 五端口**、**全工具批前置落盘�
 在 Ja 0.3.6 中，租约续期与取消指令都是持久化状态：
 
 - **`renew(...)` 返回 `RenewResult`**：包含 `LeaseStatus` 枚举 **`RENEWED` | `CANCEL_REQUESTED` | `FENCE_LOST`**。在 `CANCEL_REQUESTED` 期间，引擎仍会持续续期租约，允许已确认的非 `SAFE` 工具结果落盘并安全完成协议闭合。底层采用共享 `SegmentLease` 定时器将续期派发至虚拟线程，降低线程占用。
-- **统一耐久控制命令队列（`ja_run_command`）**：`STEER`、`FOLLOW_UP`、`PAUSE`、`RESUME` 均持久化入队（`RunCommandKind`），支持运行前排空、事务化拒收以及在 `FinishRun` 提交时的原子未处理命令校验。
+- **统一耐久控制命令队列（5 表 ACID WAL v2：`ja_session_wal` / `ja_session_index`）**：`STEER`、`FOLLOW_UP`、`PAUSE`、`RESUME` 均持久化入队（`RunCommandKind`），支持运行前排空、事务化拒收以及在 `FinishRun` 提交时的原子未处理命令校验。
 - **`store.requestCancel(CancelRequest)` 返回 `CancelResult`**：包含 `state`、`newlyRequested`、`terminal`。**切勿假设调用返回后就已经进入终态 `CANCELLED`**——必须分别处理 `CANCEL_REQUESTED` 与 `CANCELLED`！
 
 ### 版本化 Profile 恢复与热更新幂等（Ja 0.3.4+）
