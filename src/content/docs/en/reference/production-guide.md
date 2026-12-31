@@ -17,14 +17,14 @@ flowchart TB
         P1["Pod 1: Singleton AgentRuntime + Actuator JaHealthIndicator"]
         P2["Pod 2: Singleton AgentRuntime + autoRecovery=true"]
     end
-    DB[("Shared JdbcAgentStore (12 tables, zero BLOBs)<br/>PostgreSQL 16 / MySQL 8.4 (utf8mb4_0900_bin)")]
-    Blob[("S3 / MinIO / OSS<br/>(ja-blob-s3)")]
+    DB[("Shared JdbcAgentStore (5-table ACID WAL v2)<br/>PostgreSQL 16 / MySQL 8.4 (utf8mb4_0900_bin)")]
+    OSS[("Optional Custom AttachmentBlobStore<br/>(OSS / MinIO / S3 SPI Bean)")]
     Redis[("Redis<br/>(ja-redis: Pub/Sub + Lua Admission)")]
     Prom["Prometheus / Grafana<br/>Scrape 37 low-cardinality Micrometer metrics"]
 
     Client --> GW --> P1 & P2
     P1 & P2 --> DB
-    P1 & P2 --> Blob
+    P1 & P2 -. optional externalize .-> OSS
     P1 & P2 --> Redis
     P1 & P2 -. /metrics .-> Prom
 ```
@@ -45,8 +45,8 @@ flowchart TB
 - [ ] **Content safety**: consider enabling `ja.agent.guardrail.*` (`InputGuardrail` / `OutputGuardrail` prompt-injection blocking & PII redaction).
 
 ### Storage, Idempotency & Recovery
-- [ ] **Enable `ja.storage.mode: jdbc` with `ja.storage.jdbc.auto-install-schema: false`** (apply `JdbcAgentSchema.ddlScript(JdbcDialect)` via Flyway/Liquibase; 12 tables, zero BLOBs).
-- [ ] **Configure external blob storage (`ja-blob-s3`)** and stateless `BlobToolOutputStore` for multi-replica multimodal attachments and large tool outputs.
+- [ ] **Enable `ja.storage.mode: jdbc` with `ja.storage.jdbc.auto-install-schema: false`** (apply `JdbcAgentSchema.ddlScript(JdbcDialect)` via Flyway/Liquibase; self-contained 5-table ACID WAL v2 with inline attachments and `ja_tool_output`).
+- [ ] **Optional external blob storage**: register a custom non-`InMemoryAttachmentBlobStore` bean (for OSS/MinIO/S3) only if you want attachment binaries outside `ja_session_attachment.payload_bytes` (optionally wrap with `BlobToolOutputStore`).
 - [ ] **Enable `ja-redis` (`ja.agent.redis.enabled: true`)** for cross-node live event fan-out and clock-skew-safe distributed execution admission.
 - [ ] **Split `POST /runs` and `GET /runs/{runId}/events`**; clients reuse `operationKey`, and on **`C0409`** reconcile by original key—never rotate it.
 - [ ] **Distinguish `CANCEL_REQUESTED` from `CANCELLED`** (inspect `CancelResult`).

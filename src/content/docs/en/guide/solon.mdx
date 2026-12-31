@@ -43,7 +43,12 @@ description: Integrate Solon 4.1 with ja-solon-starter—explicit Props binding,
 
 ## 2. Configure `app.yml`
 
-Solon Starter binds properties explicitly via `JaPropertiesBinder`, supporting both **kebab-case** (`max-turns`) and **camelCase** (`maxTurns`), duration shorthands (`ms` / `s` / `m` / `h` / `d` and ISO-8601 `PT...`), comma-separated lists, unified **`ja.storage.*`** (`mode=auto|jdbc|local|ephemeral`, priority `JDBC > LOCAL > EPHEMERAL`), `ja.agent.redis.*`, `ja.agent.guardrail.*`, `ja.agent.tool-output.offload.*`, `ja.agent.tool-search.*`, `ja.agent.context.contributor-timeout`, `ja.agent.protocol.*`, `ja.agent.blob.s3.*`, `model.base-url`, `model.temperature`, `http.*`, `pending-queue.*`, `budget.cost-policy`, `sse.max-timeout`, and tri-state `auto-recovery`:
+Solon Starter binds properties explicitly via `JaPropertiesBinder`, supporting both **kebab-case** (`max-turns`) and **camelCase** (`maxTurns`), duration shorthands (`ms` / `s` / `m` / `h` / `d` and ISO-8601 `PT...`), comma-separated lists, unified **`ja.storage.*`** (`mode=auto|jdbc|local|ephemeral`, priority `JDBC > LOCAL > EPHEMERAL`), `ja.agent.redis.*`, `ja.agent.guardrail.*`, `ja.agent.tool-output.offload.*`, `ja.agent.tool-search.*`, `ja.agent.context.contributor-timeout`, `ja.agent.protocol.*`, `model.base-url`, `model.temperature`, `http.*`, `pending-queue.*`, `budget.cost-policy`, `sse.max-timeout`, and tri-state `auto-recovery`.
+
+Storage auto-wiring matches Spring Boot Starter:
+- **JDBC mode**: `JdbcAgentStore` stores attachments inline in `ja_session_attachment.payload_bytes` unless a host registers a custom non-`InMemoryAttachmentBlobStore` bean; no fallback `InMemoryAttachmentBlobStore` bean (or restart-loss WARN) is registered, and `JdbcToolOutputStore` is auto-registered.
+- **Local mode**: `LocalStorageBundle` owns `sessions/`, `blobs/`, and `tool-outputs/`.
+- **Ephemeral mode** (or `auto` with no store modules): registers `InMemoryAgentStore` + `InMemoryAttachmentBlobStore` (plus `InMemoryToolOutputStore`, or `BlobToolOutputStore` if a custom persistent `AttachmentBlobStore` bean exists and offload is enabled).
 
 ```yaml
 ja:

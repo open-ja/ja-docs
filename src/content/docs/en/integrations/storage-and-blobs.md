@@ -1,23 +1,25 @@
 ---
 title: Storage & Blob Stores
-description: Unified single-node local persistence (ja-store-local), S3-compatible object storage (ja-blob-s3), stateless BlobToolOutputStore, and starter storage resolution.
+description: LocalStorageBundle vs self-contained 5-table ACID WAL v2 JDBC comparison, ToolOutputStore backend matrix, and custom AttachmentBlobStore SPI example.
 ---
 
-{/* @author kongweiguang */}
+<!-- @author kongweiguang -->
 
-Ja `0.3.6` separates durable agent storage into pluggable, orthogonal modules under `storage/` and pairs them with a unified starter configuration (`ja.storage.*`). Zero database BLOBs are required: binary attachments and oversized tool outputs offload cleanly to local disk or S3-compatible object storage.
+Ja `0.3.6` keeps storage lean with two orthogonal modules under `storage/`: **`ja-store-local`** (single-node restart-durable bundle) and **`ja-store-jdbc`** (self-contained **5-table ACID WAL v2** schema). The `ja-blob-s3` module (along with `JaS3BlobAutoConfiguration`, `JaBlobProperties`, `JaS3BlobProperties`, `ja.agent.blob.s3.*`, and the AWS SDK v2 dependency) has been removed; hosts integrating OSS, MinIO, or S3 can supply a custom `AttachmentBlobStore` SPI bean directly.
 
-## 1. Storage Architecture & Module Matrix
+## 1. Local vs JDBC 5-Table ACID WAL v2
 
-| Module (`ArtifactId`) | Root Package | Primary Classes | Use Case |
-| --- | --- | --- | --- |
-| `ja-store-local` | `io.github.kongweiguang.ja.store.local` | `LocalStorageBundle`, `JsonlAgentStore`, `LocalFileAttachmentBlobStore`, `LocalFileToolOutputStore` | Single-node restart-durable persistence under one directory |
-| `ja-store-jdbc` | `io.github.kongweiguang.ja.store.jdbc` | `JdbcAgentStore`, `JdbcAgentSchema`, `JdbcDialect` | Multi-replica HA transactional store (12 tables, zero BLOBs) — see [JDBC AgentStore](/en/integrations/jdbc-store) |
-| `ja-blob-s3` | `io.github.kongweiguang.ja.blob.s3` | `S3AttachmentBlobStore`, `S3BlobStoreOptions` | Shared object storage for AWS S3, MinIO, OSS, COS, or R2 |
+| Dimension | `ja-store-local` (`LocalStorageBundle`) | `ja-store-jdbc` (5-Table ACID WAL v2) |
+| --- | --- | --- |
+| Best for | Single-node, local dev, CLI/desktop tools | Multi-replica HA, cross-node resume, enterprise production |
+| Sessions & runs | `sessions/` (JSONL) | `ja_session_index` + `ja_session_wal` (`schema_version = 2`) |
+| Attachment binaries | `blobs/` (`LocalFileAttachmentBlobStore`, 64-char SHA-256 dir + sidecars) | ACID inline **`ja_session_attachment.payload_bytes`** by default (no hidden local `blobs/` dir; custom bean switches to `blob_ref`) |
+| Offloaded tool outputs | `tool-outputs/` (`LocalFileToolOutputStore`) | `ja_tool_output` (`JdbcToolOutputStore`, standalone without FK; purged atomically in `delete/purge/purgeArchivedSessionsBefore`) |
+| Starter auto-wiring | `LocalStorageBundle` owns all 3 stores | `JdbcAgentStore` (inline) + `JdbcToolOutputStore`; no fallback `InMemoryAttachmentBlobStore` bean |
 
 ## 2. Unified Starter Storage Resolution (`ja.storage.*`)
 
-Both `ja-spring-boot-starter` and `ja-solon-starter` replace legacy `ja.agent.store.*` settings with **`ja.storage.*`**. When no custom `AgentStore` bean is declared, resolution follows strict priority **`JDBC > LOCAL > EPHEMERAL`**:
+Both `ja-spring-boot-starter` and `ja-solon-starter` configure storage via **`ja.storage.*`** with strict priority **`JDBC > LOCAL > EPHEMERAL`**:
 
 ```yaml
 ja:
@@ -29,7 +31,7 @@ ja:
       auto-install-schema: false # verify schema at startup; install DDL explicitly in prod
 ```
 
-- **`auto` (default)**: activates `JdbcAgentStore` when `ja-store-jdbc` and a `DataSource` bean are present; otherwise opens a `LocalStorageBundle` at `ja.storage.local.dir` if `ja-store-local` is on the classpath; otherwise falls back to transient `InMemoryAgentStore` with an explicit startup warning.
+- **`auto` (default)**: activates `JdbcAgentStore` + `JdbcToolOutputStore` when `ja-store-jdbc` and a `DataSource` bean are present; otherwise opens a `LocalStorageBundle` at `ja.storage.local.dir` if `ja-store-local` is on the classpath; otherwise falls back to transient `InMemoryAgentStore` + `InMemoryAttachmentBlobStore` with an explicit startup warning.
 - **`jdbc` / `local` / `ephemeral`**: enforces the chosen backend and fails fast if its module or `DataSource` is missing.
 
 ## 3. Single-Node Local Bundle (`ja-store-local`)
@@ -46,7 +48,7 @@ ja:
 
 ```text
 {dataDir}/
-├── sessions/       # JSONL sessions, runs, checkpoints, and run commands
+├── sessions/       # JSONL sessions, runs, checkpoints, and durable run commands
 ├── blobs/          # Single 64-char SHA-256 hash dir per SessionKey + .ja-meta/ sidecars
 └── tool-outputs/   # Offloaded UTF-8 tool outputs supporting paging and literal search
 ```
@@ -73,63 +75,57 @@ try (LocalStorageBundle storage = LocalStorageBundle.open(Path.of("./ja-data"));
 - `LocalFileAttachmentBlobStore` defaults to a **50 MiB** `maxObjectBytes` limit, publishes atomically via same-directory temporary files, and writes a sibling `.ja-meta/{attachmentId}` integrity sidecar verifying byte length and SHA-256 on read.
 - `LocalFileToolOutputStore` writes `{outputId}.txt` files and derives reads/searches directly from disk with zero in-memory index.
 
-## 4. S3-Compatible Object Storage (`ja-blob-s3`)
+## 4. Custom `AttachmentBlobStore` SPI (OSS / MinIO / S3)
 
-```xml
-<dependency>
-  <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-blob-s3</artifactId>
-  <version>0.3.6</version>
-</dependency>
-```
-
-`S3AttachmentBlobStore` uses AWS SDK v2 with the lightweight JDK `UrlConnectionHttpClient`. Leaving `accessKeyId` and `secretAccessKey` blank delegates credential lookup to the AWS default provider chain (IAM role, IRSA, environment, or profile); static credentials must be supplied as a complete pair.
-
-```yaml
-ja:
-  agent:
-    blob:
-      s3:
-        enabled: true
-        bucket: my-ja-attachments
-        prefix: ja-attachments
-        region: us-east-1
-        # endpoint-override: https://minio.internal:9000 # OSS / COS / MinIO / R2
-        # force-path-style: true
-        # access-key-id: ${S3_ACCESS_KEY}
-        # secret-access-key: ${S3_SECRET_KEY}
-        request-timeout: 30s
-        max-object-bytes: 52428800 # 50 MiB default
-```
-
-Key behaviors:
-
-- **Ownership & integrity**: objects are partitioned under `S3AttachmentKeyLayout`, carry `x-amz-meta-ja-sha256`, and verify both `maxObjectBytes` and SHA-256 integrity on write/read.
-- **Prefix operations**: implements `AttachmentBlobStore.resolveStorageKey(SessionKey, String)` and `deleteByPrefix(SessionKey, String)` (batched in chunks of up to 1,000 keys) so stateless stores can share one bucket safely.
-- **Safe diagnostics**: all surfaced failures and logs pass through `SensitiveDataSanitizer.sanitize(...)` without chaining raw SDK exceptions containing signed headers or internal URLs.
+`ja-core` keeps the minimal `AttachmentBlobStore` SPI (plus `InMemoryAttachmentBlobStore` and the stateless `BlobToolOutputStore` adapter). Registering a custom non-`InMemoryAttachmentBlobStore` bean switches `JdbcAgentStore` from inline `payload_bytes` to external `blob_ref` storage automatically:
 
 ```java
-import io.github.kongweiguang.ja.blob.s3.S3AttachmentBlobStore;
-import io.github.kongweiguang.ja.blob.s3.S3BlobStoreOptions;
-import software.amazon.awssdk.regions.Region;
+import io.github.kongweiguang.ja.agent.session.SessionKey;
+import io.github.kongweiguang.ja.agent.session.attachment.AttachmentBlobStore;
+import io.github.kongweiguang.ja.agent.session.attachment.AttachmentRef;
+import java.util.Optional;
 
-S3BlobStoreOptions options = S3BlobStoreOptions.builder("my-ja-attachments")
-        .prefix("ja-attachments")
-        .region(Region.US_EAST_1)
-        .build();
-try (S3AttachmentBlobStore blobStore = new S3AttachmentBlobStore(options)) {
-    // Pass to AgentRuntime.Builder.attachmentBlobStore(blobStore)
+public final class OssAttachmentBlobStore implements AttachmentBlobStore {
+    private final OssClient client;
+
+    public OssAttachmentBlobStore(OssClient client) { this.client = client; }
+
+    private String prefix(SessionKey key) {
+        return key.tenantId() + "/" + key.userId() + "/" + key.sessionId() + "/";
+    }
+
+    @Override
+    public String put(SessionKey key, AttachmentRef ref, byte[] content) {
+        String storageKey = prefix(key) + ref.attachmentId();
+        client.putObject(storageKey, content, ref.mimeType());
+        return storageKey;
+    }
+
+    @Override
+    public Optional<byte[]> get(SessionKey key, String storageKey) {
+        return storageKey.startsWith(prefix(key)) ? client.getObject(storageKey) : Optional.empty();
+    }
+
+    @Override
+    public Optional<String> resolveStorageKey(SessionKey key, String objectId) {
+        return (objectId == null || objectId.isBlank() || objectId.contains("/"))
+                ? Optional.empty() : Optional.of(prefix(key) + objectId);
+    }
+
+    @Override public void delete(SessionKey key, String storageKey) { client.deleteObject(storageKey); }
+    @Override public void deleteByPrefix(SessionKey key, String p) { client.deleteByPrefix(prefix(key) + p); }
+    @Override public void deleteSession(SessionKey key) { client.deleteByPrefix(prefix(key)); }
 }
 ```
 
-## 5. Stateless Tool Output Offloading (`BlobToolOutputStore` + `read_tool_output`)
+## 5. `ToolOutputStore` Backends & `read_tool_output`
 
-For multi-replica deployments, wrap any `AttachmentBlobStore` (such as `S3AttachmentBlobStore`) in `ja-core`'s stateless **`BlobToolOutputStore`**:
-
-- Persists offloaded UTF-8 tool outputs under `out-{uuid}` identifiers within the owning `SessionKey` partition.
-- Reads and searches resolve keys directly via `AttachmentBlobStore.resolveStorageKey(...)` with **zero node-local index**, making offloaded outputs immediately readable from any replica.
-- `deleteBySession(SessionKey)` invokes `deleteByPrefix(sessionKey, "out-")` so sharing a bucket with user media attachments never removes user uploads.
-- Pairs with the built-in read-only **`ReadToolOutputTool`** (`read_tool_output`, marked `prunable = false`), letting models page (up to `500` lines/call, default `200`) or search literal substrings (up to `200` matches/call, default `50`).
+| Backend | Module | Behavior |
+| --- | --- | --- |
+| `InMemoryToolOutputStore` | `ja-core` | Ephemeral bounded LRU cache (dev/tests or ephemeral mode) |
+| `LocalFileToolOutputStore` | `ja-store-local` | Restart-durable files under `{dataDir}/tool-outputs/` |
+| `JdbcToolOutputStore` | `ja-store-jdbc` | Persists in `ja_tool_output`; auto-registered in JDBC mode and usable standalone |
+| `BlobToolOutputStore` | `ja-core` | Optional stateless adapter over any custom persistent `AttachmentBlobStore` (`resolveStorageKey` + `deleteByPrefix("out-")`) |
 
 ```yaml
 ja:
@@ -142,3 +138,5 @@ ja:
         preview-lines: 50
         preview-bytes: 8192
 ```
+
+When enabled, oversized outputs persist to the active `ToolOutputStore` and expose the built-in read-only **`ReadToolOutputTool`** (`read_tool_output`, marked `prunable = false`) for paging (up to `500` lines/call, default `200`) and literal substring search (up to `200` matches/call, default `50`).

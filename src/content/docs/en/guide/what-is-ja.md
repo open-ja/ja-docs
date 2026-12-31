@@ -1,6 +1,6 @@
 ---
 title: Architecture & Philosophy
-description: Understand Ja 0.3.6's minimal microkernel philosophy, core object lifecycle, 19-project (18 child modules) layout across 4 orthogonal layers, and 8 runtime invariants.
+description: Understand Ja 0.3.6's minimal microkernel philosophy, core object lifecycle, 18-project (17 child modules) layout across 4 orthogonal layers, and 8 runtime invariants.
 ---
 
 <!-- @author kongweiguang -->
@@ -46,17 +46,17 @@ flowchart LR
 
 ## Module Layout & Repository Map
 
-The root Maven Reactor contains **19 projects** (`ja-parent` + **18 child modules**, including **12 official optional extensions**), organized into core plus 4 orthogonal layers: `storage/`, `sandbox/`, `capabilities/`, and `starters/`:
+The root Maven Reactor contains **18 projects** (`ja-parent` + **17 child modules**), organized into core plus 4 orthogonal layers: `storage/`, `sandbox/`, `capabilities/`, and `starters/`:
 
 ```mermaid
 flowchart TB
-    subgraph Reactor["Ja 0.3.6 Maven Reactor (19 projects / 18 child modules)"]
+    subgraph Reactor["Ja 0.3.6 Maven Reactor (18 projects / 17 child modules)"]
         direction TB
-        Starters["starters/<br/>ja-spring-boot-starter · ja-solon-starter"]
+        Starters["starters/<br/>ja-starter-common · ja-spring-boot-starter · ja-solon-starter"]
         CoreMod["Core<br/>ja-core · ja-ai"]
-        StorageMod["storage/<br/>ja-store-local · ja-store-jdbc · ja-blob-s3"]
+        StorageMod["storage/<br/>ja-store-local · ja-store-jdbc"]
         SandboxMod["sandbox/<br/>ja-sandbox-core · ja-sandbox-docker · ja-sandbox-k8s"]
-        CapMod["capabilities/<br/>ja-skills · ja-skills-jdbc · ja-mcp · ja-protocol · ja-observability · ja-redis"]
+        CapMod["capabilities/<br/>ja-skills · ja-mcp · ja-protocol · ja-observability · ja-redis"]
         Meta["Support<br/>ja-bom · ja-testkit"]
     end
     Starters --> CoreMod
@@ -75,17 +75,16 @@ Ja `0.3.6` uses concise, orthogonal artifact names and matching root packages:
 | `ja-ai` | `io.github.kongweiguang.ja.ai` | `model` / `json` / `stream` / `error` / `spi` / `http` / `provider` / `media` |
 | `ja-core` | `io.github.kongweiguang.ja.agent` | `Ja`, `AgentRuntime`, `AgentSession`, plus `run` / `session` / `store` / `tool` / `execution` / `suspension` / `context` / `middleware` / `governance` / `profile` / `subrun` / `output` / `extension` / `event` / `delivery` / `trace` |
 | `ja-store-local` | `io.github.kongweiguang.ja.store.local` | `LocalStorageBundle`, `JsonlAgentStore`, `LocalFileAttachmentBlobStore`, `LocalFileToolOutputStore` |
-| `ja-store-jdbc` | `io.github.kongweiguang.ja.store.jdbc` | `JdbcAgentStore`, `JdbcAgentSchema` (12 tables incl. `ja_run_command`, zero BLOBs, `ddlScript(JdbcDialect)`) |
-| `ja-blob-s3` | `io.github.kongweiguang.ja.blob.s3` | `S3AttachmentBlobStore`, `S3BlobStoreOptions` (`resolveStorageKey`, `deleteByPrefix`, SHA-256 verification) |
+| `ja-store-jdbc` | `io.github.kongweiguang.ja.store.jdbc` | `JdbcAgentStore`, `JdbcAgentSchema` (5-table ACID WAL v2: `ja_schema_meta`, `ja_session_index`, `ja_session_wal`, `ja_session_attachment`, `ja_tool_output`), `JdbcToolOutputStore` |
 | `ja-sandbox-core` | `io.github.kongweiguang.ja.sandbox` | `SandboxProvider`, `SandboxExtension`, `LocalSandboxProvider`, `ManagedSandboxProvider` (`destroyOnClose`) |
 | `ja-sandbox-docker` | `io.github.kongweiguang.ja.sandbox.docker` | `DockerSandboxProvider`, `DockerSandboxBackend`, `DockerSandboxOptions`, `DockerSecurityPolicy` |
 | `ja-sandbox-k8s` | `io.github.kongweiguang.ja.sandbox.k8s` | `KubernetesSandboxProvider`, `KubernetesSandboxBackend`, `KubernetesSandboxOptions` |
 | `ja-skills` | `io.github.kongweiguang.ja.skills` | `SkillsExtension`, `SkillScope`, `SkillCatalog`, `source/*`, `markdown/*` |
-| `ja-skills-jdbc` | `io.github.kongweiguang.ja.skills.jdbc` | `JdbcSkillSchema` (`ja_schema_version` + `ja_skill` w/ `updated_at_ms`), `JdbcSkillSource`, `JdbcSkillWriter` |
 | `ja-mcp` | `io.github.kongweiguang.ja.mcp` | `McpExtension`, `McpClient`, `McpServerConfig` (`http`/`builder`/`deferTools`), `McpToolAnnotations`, `McpEndpointPolicy`, `DispatchState`, `transport/*` |
 | `ja-protocol` | `io.github.kongweiguang.ja.protocol` | Zero-framework wire protocol adapters (OpenAI Chat, Anthropic Messages, Google Gemini, AG-UI 1.0, Vercel AI SDK v1), `ProtocolAdapter`, `ProtocolAdapters`, `ProtocolMediaPolicy` |
 | `ja-observability` | `io.github.kongweiguang.ja.observability` | `JaObservability`, `ObservabilityMiddleware` (37 metrics + 7 Observations), `OtelExecutionTraceBridge` |
 | `ja-redis` | `io.github.kongweiguang.ja.redis` | `RedisOptions`, `RedisLiveEventChannel`, `RedisExecutionAdmission` (Lua `TIME` + `EVALSHA`) |
+| `ja-starter-common` | `io.github.kongweiguang.ja.starter.common` | Shared properties, auto-config helpers, and SSE bridge support for Spring Boot & Solon starters |
 | `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | `autoconfigure/*` (`ModelRouteResolver`, `JaHealthIndicator`, 25 `Ja*Properties`), `properties/*` (`ja.storage.*`), `web/AgentSseBridge`, `web/ProtocolSseBridge` |
 | `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | `JaSolonPlugin`, `autoconfigure/*` (25 `Ja*Properties`), `properties/*` (`ja.storage.*`), `web/AgentSseBridge`, `web/ProtocolSseBridge` |
 | `ja-testkit` | `io.github.kongweiguang.ja.testkit` | `ScriptedModelScenario`, `RecordingTool`, `ApprovalScenario`, `ManualClock`, `FaultInjectingStore`, `StoreContract` |

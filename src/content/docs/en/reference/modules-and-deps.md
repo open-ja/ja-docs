@@ -1,11 +1,11 @@
 ---
 title: Modules & Dependencies
-description: Complete matrix of all 19 Maven reactor projects (18 child modules) across 4 orthogonal layers, root packages, managed versions, Jackson 2 rationale, and Maven Enforcer rules.
+description: Complete matrix of all 18 Maven reactor projects (17 child modules) across 4 orthogonal layers, root packages, managed versions, Jackson 2 rationale, and Maven Enforcer rules.
 ---
 
 {/* @author kongweiguang */}
 
-The root Maven Reactor of Ja `0.3.6` contains **19 projects** (`ja-parent` + **18 child modules**), all published under groupId `io.github.kongweiguang` at `https://github.com/open-ja/ja`.
+The root Maven Reactor of Ja `0.3.6` contains **18 projects** (`ja-parent` + **17 child modules**), all published under groupId `io.github.kongweiguang` at `https://github.com/open-ja/ja`.
 
 ## 1. Import `ja-bom`
 
@@ -25,7 +25,7 @@ The root Maven Reactor of Ja `0.3.6` contains **19 projects** (`ja-parent` + **1
 </dependencyManagement>
 ```
 
-## 2. Complete Module Matrix (19 Projects / 18 Child Modules)
+## 2. Complete Module Matrix (18 Projects / 17 Child Modules)
 
 | Layer | ArtifactId | Root Package | Responsibility |
 | --- | --- | --- | --- |
@@ -34,17 +34,16 @@ The root Maven Reactor of Ja `0.3.6` contains **19 projects** (`ja-parent` + **1
 | Core | `ja-ai` | `io.github.kongweiguang.ja.ai` | 4 native wire protocols + Mock, `ModelEventSink`, `OkHttpTransportOptions`, `RetryDecision`, multimodal |
 | Core | `ja-core` | `io.github.kongweiguang.ja.agent` | `Ja`, `AgentRuntime`, `drain()`, `RunEngine`, 5-port `AgentStore`, Deferred Tool Search (`tool_search` / `Bm25ToolSearchStrategy`), `WireEventTranslator`, `TurnContext.latestUserText()`, `ToolOrigin`, `InputGuardrail`/`OutputGuardrail`, `BlobToolOutputStore`, `ReadToolOutputTool`, `PAUSED`, `EXTERNAL_CALL`, `AccessScope`, `SegmentLease` |
 | Storage | `ja-store-local` | `io.github.kongweiguang.ja.store.local` | `LocalStorageBundle`, `JsonlAgentStore`, `LocalFileAttachmentBlobStore` (single 64-char SHA-256 hash dir), `LocalFileToolOutputStore` |
-| Storage | `ja-store-jdbc` | `io.github.kongweiguang.ja.store.jdbc` | **12 tables** (`ja_schema_version` + 11 store tables incl. `ja_run_command`), scalar `estimated_cost_*` + `idx_ja_run_cost`, zero DB BLOBs, `FOR UPDATE SKIP LOCKED` |
-| Storage | `ja-blob-s3` | `io.github.kongweiguang.ja.blob.s3` | `S3AttachmentBlobStore` (`resolveStorageKey`, `deleteByPrefix`, SHA-256 & `maxObjectBytes` verification) |
+| Storage | `ja-store-jdbc` | `io.github.kongweiguang.ja.store.jdbc` | **5-table ACID WAL v2** (`ja_schema_meta`, `ja_session_index`, `ja_session_wal`, `ja_session_attachment`, `ja_tool_output`), inline attachments by default, `JdbcToolOutputStore` |
 | Sandbox | `ja-sandbox-core` | `io.github.kongweiguang.ja.sandbox` | Pure-JDK `SandboxProvider`, `SandboxExtension`, `LocalSandboxProvider`, `ManagedSandboxProvider` (`destroyOnClose`), atomic `SandboxStateStore` |
 | Sandbox | `ja-sandbox-docker` | `io.github.kongweiguang.ja.sandbox.docker` | `DockerSandboxProvider`, `DockerSandboxBackend`, `DockerSecurityPolicy`, container reuse, `OUTCOME_UNKNOWN` |
 | Sandbox | `ja-sandbox-k8s` | `io.github.kongweiguang.ja.sandbox.k8s` | `KubernetesSandboxProvider`, `KubernetesSandboxBackend`, non-root hardened Pods, `activeDeadlineSeconds` |
 | Capabilities | `ja-skills` | `io.github.kongweiguang.ja.skills` | Lazy `SKILL.md`, `SkillScope`, `SkillsExtension.scoped(...)`, `onSnapshotChanged` |
-| Capabilities | `ja-skills-jdbc` | `io.github.kongweiguang.ja.skills.jdbc` | `ja_schema_version` + `ja_skill` (`updated_at_ms BIGINT NOT NULL`), `JdbcSkillSchema.ddlScript(Dialect)`, `JdbcSkillWriter` |
 | Capabilities | `ja-mcp` | `io.github.kongweiguang.ja.mcp` | Streamable HTTP / stdio, `McpEndpointPolicy`, `DispatchState`, `deferTools` / `trustReadOnlyAnnotations`, LRU+TTL sessions, `onSnapshotChanged` |
-| Capabilities | `ja-protocol` | `io.github.kongweiguang.ja.protocol` | Zero-framework wire protocol adapters (OpenAI Chat, Anthropic Messages, Google Gemini, AG-UI 1.0, Vercel AI SDK v1), `ProtocolAdapter`, `ProtocolAdapters`, `ProtocolMediaPolicy` |
+| Capabilities | `ja-protocol` | `io.github.kongweiguang.ja.protocol` | Zero-framework wire protocol adapters (OpenAI Chat, Anthropic Messages, Gemini, AG-UI 1.0, Vercel AI SDK v1), `ProtocolAdapter`, `ProtocolAdapters`, `ProtocolMediaPolicy` |
 | Capabilities | `ja-observability` | `io.github.kongweiguang.ja.observability` | **37** low-cardinality metrics, 7 Observations, `OtelExecutionTraceBridge` |
 | Capabilities | `ja-redis` | `io.github.kongweiguang.ja.redis` | `RedisOptions`, `RedisLiveEventChannel` (PING watchdog + reconciliation), `RedisExecutionAdmission` (Lua `TIME` + `EVALSHA`) |
+| Starters | `ja-starter-common` | `io.github.kongweiguang.ja.starter.common` | Shared properties, auto-config helpers, and SSE bridge support for Spring Boot & Solon starters |
 | Starters | `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | Spring Boot 3.5 auto-config, unified `ja.storage.*`, `ja.agent.tool-search.*` / `protocol.*` / `context.contributor-timeout`, `ModelRouteResolver`, `JaHealthIndicator`, `AgentSseBridge` / `ProtocolSseBridge` |
 | Starters | `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | Solon 4.1 SPI plugin (`JaSolonPlugin`, 1:1 mirror of Spring Boot), unified `ja.storage.*`, `ja.agent.tool-search.*` / `protocol.*` / `context.contributor-timeout`, `ModelRouteResolver`, `AgentSseBridge` / `ProtocolSseBridge` |
 | Core | `ja-testkit` | `io.github.kongweiguang.ja.testkit` | `test`-scope deterministic DSL, `ManualClock`, `FaultInjectingStore`, `StoreContract` |

@@ -8,7 +8,7 @@ description: Integrate Spring Boot 3.5 with ja-spring-boot-starter—unified ja.
 `ja-spring-boot-starter` delivers out-of-the-box auto-configuration for **Spring Boot 3.5** (baseline `3.5.14`) while keeping `ja-ai` and `ja-core` completely free of Spring dependencies.
 
 With the starter you get:
-- Declarative **`ja.storage.*`** unified storage settings (`auto` | `jdbc` | `local` | `ephemeral`, priority `JDBC > LOCAL > EPHEMERAL`) plus `ja.agent.*` properties in `application.yml` for model (`temperature`), HTTP pool (`http.*`), bounded queues (`pending-queue.*`), cost policy (`budget.cost-policy`), guardrails (`guardrail.*`), tool output offloading (`tool-output.offload.*`), S3 blobs (`blob.s3.*`), Redis cluster (`redis.*`), compaction, retries, loop guard, admission limits, approvals, sub-runs, attachments, and SSE;
+- Declarative **`ja.storage.*`** unified storage settings (`auto` | `jdbc` | `local` | `ephemeral`, priority `JDBC > LOCAL > EPHEMERAL`) plus `ja.agent.*` properties in `application.yml` for model (`temperature`), HTTP pool (`http.*`), bounded queues (`pending-queue.*`), cost policy (`budget.cost-policy`), guardrails (`guardrail.*`), tool output offloading (`tool-output.offload.*`), Redis cluster (`redis.*`), compaction, retries, loop guard, admission limits, approvals, sub-runs, attachments, and SSE;
 - **`ModelRouteResolver`** to resolve official protocol default base URLs and credential IDs without silently inheriting primary credentials across origins or protocols;
 - Proxy-aware `@JaTool` scanning across any Spring `@Component` / `@Service`;
 - Automatic wiring of host-declared `AgentStore`, `AgentExtension`, `AgentMiddleware`, `ToolGuardrail`, `InputGuardrail`, `OutputGuardrail`, and `RunProfile` beans (plus `OtelExecutionTraceBridge` and Actuator `JaHealthIndicator`);
@@ -90,12 +90,6 @@ ja:
       enabled: true
       allow-remote-media-urls: false
       max-inline-bytes: 20971520
-    blob:
-      s3:
-        enabled: false
-        # bucket: my-ja-bucket
-        # prefix: ja-attachments
-        # region: us-east-1
     redis:
       enabled: false
       # uri: ${JA_REDIS_URI}
@@ -241,7 +235,10 @@ If `session.start(...)` hits a timeout or disconnect at the admission persistenc
 All auto-configurations are gated by `ja.agent.enabled=true`:
 
 1. **`JaObservabilityAutoConfiguration`**: when `ja-observability` and a `MeterRegistry` bean exist and `ja.agent.observability.enabled=true`, wires `ObservabilityMiddleware`, `operationalMetrics(observability.metrics())`, and optional `OtelExecutionTraceBridge`.
-2. **`JaAutoConfiguration`**: registers default beans (`@ConditionalOnMissingBean`), resolves `ja.storage.mode` (`JDBC > LOCAL > EPHEMERAL`), and gathers all host-declared extensions.
+2. **`JaAutoConfiguration` / `JaJdbcStoreAutoConfiguration` / `JaLocalStoreAutoConfiguration` / `JaRedisAutoConfiguration`**: registers default beans (`@ConditionalOnMissingBean`), resolves `ja.storage.mode` (`JDBC > LOCAL > EPHEMERAL`), and gathers all host-declared extensions:
+   - **JDBC mode**: `JdbcAgentStore` stores attachments inline in `ja_session_attachment.payload_bytes` unless a host registers a custom non-`InMemoryAttachmentBlobStore` bean; no fallback `InMemoryAttachmentBlobStore` bean (or restart-loss WARN) is registered, and `JdbcToolOutputStore` is auto-registered.
+   - **Local mode**: `LocalStorageBundle` owns `sessions/`, `blobs/`, and `tool-outputs/`.
+   - **Ephemeral mode** (or `auto` with no store modules): registers `InMemoryAgentStore` + `InMemoryAttachmentBlobStore`; when `tool-output.offload.enabled=true`, wires `InMemoryToolOutputStore` (or `BlobToolOutputStore` if a custom persistent `AttachmentBlobStore` bean is supplied).
 3. **`JaWebAutoConfiguration` / `JaProtocolAutoConfiguration`**: registers `AgentSseBridge` when Spring MVC `SseEmitter` and `EventDelivery` are present; when `ja-protocol` is also on the classpath, auto-configures `ProtocolAdapterRegistry` and `ProtocolSseBridge` (**never forcing default HTTP routes**—see [Protocol Adapters](/en/integrations/protocol)).
 4. **`JaToolSearchAutoConfiguration`**: binds `ja.agent.tool-search.*` into `ToolSearchOptions` (honoring any custom `ToolSearchStrategy` bean).
 5. **`JaHealthIndicator`**: registered when Spring Boot Actuator is present, reporting `RuntimeState` (`RUNNING` / `DRAINING` / `CLOSING` / `CLOSED`) so Kubernetes `readinessProbe` pulls pods out during two-phase draining.
@@ -323,5 +320,4 @@ All auto-configurations are gated by `ja.agent.enabled=true`:
 | `ja.agent.observability.*` | `enabled=true`, `metrics-enabled=true`, `tracing-enabled=false`, `histogram-enabled=false`, `allowed-providers=[openai, anthropic, google, mock]` |
 | `ja.agent.guardrail.*` | `enabled=false`, `prompt-injection-enabled=true`, `prompt-injection-mode=BLOCK`, `pii-redaction-enabled=true`, `max-input-chars=null`, `max-output-chars=null`, `max-output-guard-retries=2` |
 | `ja.agent.tool-output.offload.*` | `enabled=false`, `max-bytes=65536`, `max-lines=2000`, `preview-lines=50`, `preview-bytes=8192`, `max-entries=1024`, `max-total-bytes=67108864` |
-| `ja.agent.blob.s3.*` | `enabled=false`, `bucket`, `prefix=ja-attachments`, `region=us-east-1`, `endpoint-override`, `force-path-style=false`, `access-key-id`, `secret-access-key`, `request-timeout=30s`, `max-object-bytes=52428800` |
 | `ja.agent.redis.*` | `enabled=false`, `uri`, `host=localhost`, `port=6379`, `password`, `database=0`, `ssl=false`, `key-prefix=ja`, `connect-timeout=2s`, `socket-timeout=2s`, `permit-ttl=60s`, `max-total-connections=16`, `live-events-enabled=true`, `admission-enabled=true` |

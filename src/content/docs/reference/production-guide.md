@@ -17,14 +17,14 @@ flowchart TB
         P1["Pod 1: 单例 AgentRuntime + Actuator JaHealthIndicator"]
         P2["Pod 2: 单例 AgentRuntime + autoRecovery=true"]
     end
-    DB[("共享 JdbcAgentStore (12 表 · 零 DB BLOB)<br/>PostgreSQL 16 / MySQL 8.4 (utf8mb4_0900_bin)")]
-    S3[("S3 / OSS / COS / MinIO<br/>ja-blob-s3")]
+    DB[("共享 JdbcAgentStore (5 表 ACID WAL v2)<br/>PostgreSQL 16 / MySQL 8.4 (utf8mb4_0900_bin)")]
+    OSS[("可选自定义 AttachmentBlobStore<br/>(OSS / MinIO / S3 SPI Bean)")]
     Redis[("Redis<br/>ja-redis (SSE 扇出 + Lua 准入)")]
     Prom["Prometheus / Grafana<br/>抓取 37 项低基数 Micrometer 指标"]
 
     Client --> GW --> P1 & P2
     P1 & P2 --> DB
-    P1 & P2 --> S3
+    P1 & P2 -. 按需外置 .-> OSS
     P1 & P2 --> Redis
     P1 & P2 -. /metrics .-> Prom
 ```
@@ -44,7 +44,7 @@ flowchart TB
 - [ ] **不可信脚本使用 `ja-sandbox-docker` 或 `ja-sandbox-k8s`**（保持默认禁网、非 root 与 `--cap-drop=ALL`；多副本 K8s 启用 `destroyOnClose(false)`）。
 
 ### 三、存储、幂等与崩溃恢复
-- [ ] **启用 `ja.storage.mode: jdbc` 且 `ja.storage.jdbc.auto-install-schema: false`**（由 Flyway/Liquibase 执行 `JdbcAgentSchema.ddlScript(JdbcDialect)`），配合 `ja-blob-s3` 实现零 DB BLOB。
+- [ ] **启用 `ja.storage.mode: jdbc` 且 `ja.storage.jdbc.auto-install-schema: false`**（由 Flyway/Liquibase 执行 `JdbcAgentSchema.ddlScript(JdbcDialect)`，5 表 ACID WAL v2 自包含；默认内联附件与 `ja_tool_output`，如需外置大附件可注册自定义 `AttachmentBlobStore` SPI Bean）。
 - [ ] **多副本部署推荐启用 `ja-redis`**（`RedisLiveEventChannel` 跨节点 SSE 扇出 + `RedisExecutionAdmission` Lua 分布式准入）。
 - [ ] **拆分 `POST /runs` 与 `GET /runs/{runId}/events`**；客户端复用 `operationKey`，遇到 **`C0409`** 查原 key 对账绝不换 key。
 - [ ] **区分 `CANCEL_REQUESTED` 与 `CANCELLED`**（检查 `CancelResult`）。

@@ -1,13 +1,25 @@
 ---
-title: 本地与对象存储（ja-store-local & ja-blob-s3）
-description: 单机重启耐久 LocalStorageBundle（JSONL + 本地 Blob + 工具输出卸载）与兼容 S3/OSS/COS/MinIO 的 S3AttachmentBlobStore。
+title: 本地与可插拔存储（ja-store-local & AttachmentBlobStore SPI）
+description: 单机重启耐久 LocalStorageBundle 与 JDBC 5 表 ACID WAL v2 对比、ToolOutputStore 后端矩阵以及自定义 AttachmentBlobStore SPI 接入示例。
 ---
 
 <!-- @author kongweiguang -->
 
-Ja 0.3.6 将存储层拆分为三个正交模块：**`ja-store-local`**（单机零数据库重启耐久包）、**`ja-store-jdbc`**（多节点关系型 12 表存储，零 DB BLOB）与 **`ja-blob-s3`**（AWS S3 兼容对象存储）。Starter 通过统一的 **`ja.storage.*`** 配置自动按 **`JDBC > LOCAL > EPHEMERAL`** 优先级解析。
+Ja 0.3.6 的官方存储模块精简为两个正交模块：**`ja-store-local`**（单机零数据库重启耐久包）与 **`ja-store-jdbc`**（数据库自包含 **5 表 ACID WAL v2** 存储）。`ja-blob-s3` 模块（及 AWS SDK v2 依赖、`ja.agent.blob.s3.*` 配置）已移除；如需对接 OSS / MinIO / S3 等外部对象存储，宿主只需实现 `ja-core` 的最小 `AttachmentBlobStore` SPI 并注册为 Bean 即可。
 
-## 1. 单机重启耐久：`ja-store-local`
+Starter 通过统一的 **`ja.storage.*`** 配置自动按 **`JDBC > LOCAL > EPHEMERAL`** 优先级解析。
+
+## 1. Local vs JDBC 5 表 ACID WAL v2 对比
+
+| 维度 | `ja-store-local` (`LocalStorageBundle`) | `ja-store-jdbc` (5 表 ACID WAL v2) |
+| --- | --- | --- |
+| 适用场景 | 单机、本地开发、桌面/CLI 工具 | 多副本高可用、跨节点审批恢复、企业生产环境 |
+| 会话与运行状态 | `sessions/`（JSONL） | `ja_session_index` + `ja_session_wal`（`schema_version = 2`） |
+| 附件二进制载荷 | `blobs/`（`LocalFileAttachmentBlobStore`，64 位 SHA-256 目录 + sidecar） | 默认 ACID 内联 **`ja_session_attachment.payload_bytes`**（无隐藏本地 `blobs/` 目录；提供自定义 Bean 时改存 `blob_ref`） |
+| 超长工具输出 | `tool-outputs/`（`LocalFileToolOutputStore`） | `ja_tool_output`（`JdbcToolOutputStore`，独立无外键，随会话删除同事务原子清理） |
+| Starter 默认装配 | `LocalStorageBundle` 统一管理 3 个子存储 | `JdbcAgentStore`（内联附件）+ `JdbcToolOutputStore`；**不**注册兜底 `InMemoryAttachmentBlobStore` |
+
+## 2. 单机重启耐久：`ja-store-local`
 
 ```xml
 <dependency>
@@ -21,7 +33,7 @@ Ja 0.3.6 将存储层拆分为三个正交模块：**`ja-store-local`**（单机
 
 ```text
 ./ja-data/
-├── sessions/       # JsonlAgentStore：会话树、Run、Checkpoint、RunCommand
+├── sessions/       # JsonlAgentStore：会话树、Run、Checkpoint、耐久控制命令
 ├── blobs/          # LocalFileAttachmentBlobStore：64 位 SHA-256 哈希目录 + 校验 sidecar
 └── tool-outputs/   # LocalFileToolOutputStore：超长工具输出卸载，支持分页读取与字面检索
 ```
@@ -46,50 +58,59 @@ try (LocalStorageBundle storage = LocalStorageBundle.open(Path.of("./ja-data"));
 - **路径安全**：`LocalFileAttachmentBlobStore` 与 `LocalFileToolOutputStore` 统一使用单个 64 位 SHA-256 哈希目录分桶隔离租户与对象，杜绝路径穿越与跨租户碰撞。
 - **原子写入**：通过临时文件 + 原子替换写入，降低进程崩溃时的半文件风险。
 
-## 2. S3 兼容对象存储：`ja-blob-s3`
+## 3. 自定义 `AttachmentBlobStore` SPI（按需对接 OSS / MinIO / S3）
 
-多副本集群部署时，推荐将多模态附件与超长工具输出卸载到对象存储，避免数据库膨胀（`ja_attachment` 仅保存轻量元数据与 `storage_key`，**零数据库 BLOB**）：
-
-```xml
-<dependency>
-  <groupId>io.github.kongweiguang</groupId>
-  <artifactId>ja-blob-s3</artifactId>
-  <version>0.3.6</version>
-</dependency>
-```
+`ja-core` 保留极简 `AttachmentBlobStore` 接口（以及 `InMemoryAttachmentBlobStore` 与无状态适配器 `BlobToolOutputStore`）。当宿主显式注册非 `InMemoryAttachmentBlobStore` 的 Bean 时，`JdbcAgentStore` 会自动将附件载荷外置并写入 `ja_session_attachment.blob_ref`：
 
 ```java
-import io.github.kongweiguang.ja.agent.tool.BlobToolOutputStore;
-import io.github.kongweiguang.ja.blob.s3.S3AttachmentBlobStore;
-import io.github.kongweiguang.ja.blob.s3.S3BlobStoreOptions;
-import java.net.URI;
-import software.amazon.awssdk.regions.Region;
+import io.github.kongweiguang.ja.agent.session.SessionKey;
+import io.github.kongweiguang.ja.agent.session.attachment.AttachmentBlobStore;
+import io.github.kongweiguang.ja.agent.session.attachment.AttachmentRef;
+import java.util.Optional;
 
-S3BlobStoreOptions options = S3BlobStoreOptions.builder("my-ja-bucket")
-        .prefix("ja-attachments")
-        .region(Region.US_EAST_1)
-        .endpointOverride(URI.create("https://minio.internal:9000")) // 可选：OSS/COS/MinIO/R2
-        .forcePathStyle(true)
-        .build();
+public final class OssAttachmentBlobStore implements AttachmentBlobStore {
+    private final OssClient client;
 
-try (S3AttachmentBlobStore blobStore = new S3AttachmentBlobStore(options)) {
-    // 无状态工具输出存储直接复用 AttachmentBlobStore
-    BlobToolOutputStore toolOutputs = new BlobToolOutputStore(blobStore);
-    // 传入 Ja.agent().attachmentBlobStore(blobStore).toolOutputStore(toolOutputs)
+    public OssAttachmentBlobStore(OssClient client) { this.client = client; }
+
+    private String prefix(SessionKey key) {
+        return key.tenantId() + "/" + key.userId() + "/" + key.sessionId() + "/";
+    }
+
+    @Override
+    public String put(SessionKey key, AttachmentRef ref, byte[] content) {
+        String storageKey = prefix(key) + ref.attachmentId();
+        client.putObject(storageKey, content, ref.mimeType());
+        return storageKey;
+    }
+
+    @Override
+    public Optional<byte[]> get(SessionKey key, String storageKey) {
+        return storageKey.startsWith(prefix(key)) ? client.getObject(storageKey) : Optional.empty();
+    }
+
+    @Override
+    public Optional<String> resolveStorageKey(SessionKey key, String objectId) {
+        return (objectId == null || objectId.isBlank() || objectId.contains("/"))
+                ? Optional.empty() : Optional.of(prefix(key) + objectId);
+    }
+
+    @Override public void delete(SessionKey key, String storageKey) { client.deleteObject(storageKey); }
+    @Override public void deleteByPrefix(SessionKey key, String p) { client.deleteByPrefix(prefix(key) + p); }
+    @Override public void deleteSession(SessionKey key) { client.deleteByPrefix(prefix(key)); }
 }
 ```
 
-### 关键特性与安全设计
+## 4. `ToolOutputStore` 后端矩阵与 Starter 配置
 
-- **轻量 HTTP 客户端**：基于 AWS SDK v2 + JDK `UrlConnectionHttpClient`，无需 Netty 重依赖。
-- **默认凭据链**：`accessKeyId` 与 `secretAccessKey` 留空时自动委托给 AWS SDK 默认凭据链（IAM Role / IRSA / 环境变量 / Profile）；静态凭据必须成对配置，否则启动快速失败。
-- **完整性与边界校验**：上传写入 `x-amz-meta-ja-sha256` 元数据，下载校验 SHA-256 摘要与 `maxObjectBytes`（默认 `50 MiB`）。
-- **扩展原语**：实现 `AttachmentBlobStore.resolveStorageKey(SessionKey, String)` 与 `deleteByPrefix(SessionKey, String)`，支撑无状态 **`BlobToolOutputStore`** 和按会话批量清理。
-- **诊断脱敏**：`S3BlobStoreOptions.toString()` 与异常日志均经过 `SensitiveDataSanitizer` 脱敏。
+| 实现类 | 所在模块 | 说明 |
+| --- | --- | --- |
+| `InMemoryToolOutputStore` | `ja-core` | 进程内有界 LRU（临时/测试） |
+| `LocalFileToolOutputStore` | `ja-store-local` | 本地 `tool-outputs/` 目录持久化 |
+| `JdbcToolOutputStore` | `ja-store-jdbc` | 写入 `ja_tool_output` 表，JDBC 模式下自动注册，可独立使用 |
+| `BlobToolOutputStore` | `ja-core` | 可选无状态适配器，直接复用自定义持久化 `AttachmentBlobStore` |
 
-## 3. Starter 统一存储配置
-
-Spring Boot 与 Solon Starter 统一使用 **`ja.storage.*`**（已移除旧版 `ja.agent.store.*`）：
+Spring Boot 与 Solon Starter 统一使用 **`ja.storage.*`**：
 
 ```yaml
 ja:
@@ -101,15 +122,6 @@ ja:
       auto-install-schema: false # 生产建议 false，仅做 Schema 校验
 
   agent:
-    blob:
-      s3:
-        enabled: true
-        bucket: my-ja-bucket
-        prefix: ja-attachments
-        region: us-east-1
-        # endpoint-override: https://minio.internal:9000
-        force-path-style: false
-        # max-object-bytes: 52428800
     tool-output:
       offload:
         enabled: true
@@ -120,5 +132,5 @@ ja:
 ```
 
 :::tip[工具输出卸载与 `ReadToolOutputTool`]
-开启 `ja.agent.tool-output.offload.enabled=true` 后，超出阈值的工具输出会自动写入 `ToolOutputStore`（如 `LocalFileToolOutputStore` 或基于 `S3AttachmentBlobStore` 的无状态 `BlobToolOutputStore`），上下文仅保留头尾预览与引用指针；模型可通过内置 `read_tool_output` 工具按页读取或字面检索完整内容。
+开启 `ja.agent.tool-output.offload.enabled=true` 后，超出阈值的工具输出会自动写入当前激活的 `ToolOutputStore`，上下文仅保留头尾预览与引用指针；模型可通过内置 `read_tool_output` 工具按页读取或字面检索完整内容。
 :::

@@ -405,7 +405,7 @@ ContextContributor memoryFacts = (turnContext, cancellation) -> {
 
 ## 4. 大输出头尾裁剪、卸载与 `ReadToolOutputTool`
 
-`DefaultToolOutputProjector` 默认将单工具输出限制在 **64 KiB / 2,000 行**，超限时执行 UTF-8 安全的 `head + tail` 保留，防止单次大查询直接撑爆上下文窗口。开启 **`OffloadingToolOutputProjector`**（Starter 中配置 `ja.agent.tool-output.offload.enabled: true`）后，完整输出会被卸载至 `ToolOutputStore`（如 `LocalFileToolOutputStore` 或无状态 **`BlobToolOutputStore`**），模型可通过内置 **`ReadToolOutputTool`**（`read_tool_output`）按页读取或字面检索。
+`DefaultToolOutputProjector` 默认将单工具输出限制在 **64 KiB / 2,000 行**，超限时执行 UTF-8 安全的 `head + tail` 保留，防止单次大查询直接撑爆上下文窗口。开启 **`OffloadingToolOutputProjector`**（Starter 中配置 `ja.agent.tool-output.offload.enabled: true`）后，完整输出会被卸载至 `ToolOutputStore`（可选后端：`InMemoryToolOutputStore`、`LocalFileToolOutputStore`、`JdbcToolOutputStore` 写入 `ja_tool_output` 表，或基于自定义持久化 `AttachmentBlobStore` 的无状态 **`BlobToolOutputStore`**），模型可通过内置 **`ReadToolOutputTool`**（`read_tool_output`）按页读取或字面检索。
 
 如果某个工具的输出是用户明确请求的完整文档（例如 `read_skill`、`read_file`），请标记 **`prunable = false`** 以豁免 Tier-1 裁剪。
 

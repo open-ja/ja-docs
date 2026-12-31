@@ -59,7 +59,7 @@ flowchart TB
     end
 
     subgraph Infra["存储与实时媒体"]
-        DB["12 表 JDBC (H2 / PostgreSQL) + LocalStorageBundle (零 DB BLOB)"]
+        DB["5 表 ACID WAL v2 JDBC (H2 / PostgreSQL) + LocalStorageBundle"]
         LLM["多协议大模型 (OpenAI · Anthropic · Gemini · DeepSeek · Magpie · demo-sim)"]
         LK["LiveKit Server (WebRTC) + OpenAI-compatible STT / TTS"]
     end
@@ -83,7 +83,7 @@ flowchart TB
   <Card title="拆分启动与双游标 SSE 流" icon="rocket">
     严格分离 <code>POST /api/v1/sessions/&#123;sid&#125;/runs</code>（幂等返回 <code>202</code>）与 <code>GET .../events</code>，通过 <code>Last-Event-ID</code> 与 <code>deliveryMode: REPLAY | LIVE</code> 支持浏览器刷新或断线后无损续传。
   </Card>
-  <Card title="12 表零 BLOB 持久化与树形会话" icon="list-format">
+  <Card title="5 表 WAL v2 持久化与树形会话" icon="list-format">
     默认启用 <code>ja-store-jdbc</code>（H2 文件库，生产一键切 PostgreSQL）与 <code>ja-store-local</code>；可视化展示对话分支树、三层渐进式压缩（<code>/compact</code>）与工具大输出按需读取。
   </Card>
   <Card title="HITL 审批、挂起与可控恢复" icon="approve-check-circle">
@@ -201,7 +201,7 @@ ja-agent-demo/
   />
   <LinkCard
     title="上生产架构与检查清单"
-    description="PostgreSQL 12 表部署、同源前端打包与优雅排空 drain() 清单。"
+    description="PostgreSQL 5 表 ACID WAL v2 部署、同源前端打包与优雅排空 drain() 清单。"
     href="/ja-docs/reference/production-guide/"
   />
 </CardGrid>

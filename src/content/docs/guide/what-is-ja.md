@@ -1,6 +1,6 @@
 ---
 title: 架构总览与设计理念
-description: 理解 Ja 0.3.6 的极简微内核哲学、核心对象生命周期、19 个 Reactor 工程（18 个子模块）模块版图与 8 条运行时不变量。
+description: 理解 Ja 0.3.6 的极简微内核哲学、核心对象生命周期、18 个 Reactor 工程（17 个子模块）模块版图与 8 条运行时不变量。
 ---
 
 <!-- @author kongweiguang -->
@@ -46,17 +46,17 @@ flowchart LR
 
 ## 模块分层与仓库版图
 
-Ja 0.3.6 的根 Maven Reactor 包含 **19 个工程**（`ja-parent` + **18 个子模块**：`ja-bom` + 17 个库/测试模块，含 12 个官方可选扩展），按核心、存储（`storage/`）、沙箱（`sandbox/`）、能力（`capabilities/`）与启动器（`starters/`）正交分层：
+Ja 0.3.6 的根 Maven Reactor 包含 **18 个工程**（`ja-parent` + **17 个子模块**：`ja-bom` + 16 个库/测试模块），按核心、存储（`storage/`）、沙箱（`sandbox/`）、能力（`capabilities/`）与启动器（`starters/`）正交分层：
 
 ```mermaid
 flowchart TB
-    subgraph Reactor["Ja 0.3.6 Maven Reactor (19 工程 / 18 子模块)"]
+    subgraph Reactor["Ja 0.3.6 Maven Reactor (18 工程 / 17 子模块)"]
         direction TB
-        Starters["starters/<br/>ja-spring-boot-starter · ja-solon-starter"]
+        Starters["starters/<br/>ja-starter-common · ja-spring-boot-starter · ja-solon-starter"]
         CoreMod["核心<br/>ja-core · ja-ai"]
-        StorMod["storage/<br/>ja-store-local · ja-store-jdbc · ja-blob-s3"]
+        StorMod["storage/<br/>ja-store-local · ja-store-jdbc"]
         SbxMod["sandbox/<br/>ja-sandbox-core · ja-sandbox-docker · ja-sandbox-k8s"]
-        CapMod["capabilities/<br/>ja-skills · ja-skills-jdbc · ja-mcp · ja-protocol · ja-observability · ja-redis"]
+        CapMod["capabilities/<br/>ja-skills · ja-mcp · ja-protocol · ja-observability · ja-redis"]
         Meta["辅助<br/>ja-bom · ja-testkit"]
     end
     Starters --> CoreMod
@@ -75,17 +75,16 @@ Ja 0.3.6 保留了 DDD 的依赖倒置、聚合约束和端口隔离，同时去
 | `ja-ai` | `io.github.kongweiguang.ja.ai` | `model` / `json` / `stream` / `error` / `spi` / `http` / `provider` / `media` |
 | `ja-core` | `io.github.kongweiguang.ja.agent` | `Ja`、`AgentRuntime`、`AgentSession` 及 `run` / `session` / `store`（含 `RunCommand`） / `tool`（含 `BlobToolOutputStore`、`ToolExecutionTarget`） / `execution` / `suspension` / `context` / `middleware`（含 `InputGuardrail`、`OutputGuardrail`） / `governance` / `profile` / `subrun` / `output` / `extension` / `event` / `delivery` / `trace` |
 | `ja-store-local` | `io.github.kongweiguang.ja.store.local` | `LocalStorageBundle`、`JsonlAgentStore`、`LocalFileAttachmentBlobStore`、`LocalFileToolOutputStore` |
-| `ja-store-jdbc` | `io.github.kongweiguang.ja.store.jdbc` | `JdbcAgentStore`、`JdbcAgentSchema`（`ja_schema_version` + 11 表共 12 表，零 DB BLOB、`SKIP LOCKED`） |
-| `ja-blob-s3` | `io.github.kongweiguang.ja.blob.s3` | `S3AttachmentBlobStore`、`S3BlobStoreOptions`（SHA-256 与 `maxObjectBytes` 校验） |
+| `ja-store-jdbc` | `io.github.kongweiguang.ja.store.jdbc` | `JdbcAgentStore`、`JdbcAgentSchema`（5 表 ACID WAL v2：`ja_schema_meta` / `ja_session_index` / `ja_session_wal` / `ja_session_attachment` / `ja_tool_output`）、`JdbcToolOutputStore` |
 | `ja-sandbox-core` | `io.github.kongweiguang.ja.sandbox` | `SandboxProvider`、`SandboxExtension`、`LocalSandboxProvider`、`ManagedSandboxProvider` |
 | `ja-sandbox-docker` | `io.github.kongweiguang.ja.sandbox.docker` | `DockerSandboxProvider`、`DockerSandboxBackend`、`DockerSandboxOptions`、`DockerSecurityPolicy` |
 | `ja-sandbox-k8s` | `io.github.kongweiguang.ja.sandbox.k8s` | `KubernetesSandboxProvider`、`KubernetesSandboxBackend`、`KubernetesSandboxOptions` |
 | `ja-skills` | `io.github.kongweiguang.ja.skills` | `SkillsExtension`、`SkillScope`、`SkillCatalog`、`source/*`、`markdown/*` |
-| `ja-skills-jdbc` | `io.github.kongweiguang.ja.skills.jdbc` | `JdbcSkillSchema`（`ja_schema_version` + `ja_skill` 含 `updated_at_ms`）、`JdbcSkillSource`、`JdbcSkillWriter` |
 | `ja-mcp` | `io.github.kongweiguang.ja.mcp` | `McpExtension`、`McpClient`、`McpServerConfig`（`http`/`builder`/`deferTools`）、`McpToolAnnotations`、`McpEndpointPolicy`、`DispatchState`、`transport/*` |
 | `ja-protocol` | `io.github.kongweiguang.ja.protocol` | 零 Web 框架依赖多协议转接器（OpenAI Chat / Anthropic Messages / Google Gemini / AG-UI 1.0 / Vercel AI SDK v1）、`ProtocolAdapter`、`ProtocolAdapters`、`ProtocolMediaPolicy` |
 | `ja-observability` | `io.github.kongweiguang.ja.observability` | `JaObservability`、`ObservabilityMiddleware`（37 项指标 + 7 项 Observation）、`OtelExecutionTraceBridge` |
 | `ja-redis` | `io.github.kongweiguang.ja.redis` | `RedisOptions`、`RedisLiveEventChannel`、`RedisExecutionAdmission`（Redis `TIME` Lua + `EVALSHA`） |
+| `ja-starter-common` | `io.github.kongweiguang.ja.starter.common` | 双框架 Starter 共享属性绑定、自动装配辅助与 SSE 桥接核心 |
 | `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | `autoconfigure/*`（统一 `ja.storage.*`、`ModelRouteResolver`、25 个 `Ja*Properties`）、`actuator/JaHealthIndicator`、`web/AgentSseBridge`、`web/ProtocolSseBridge` |
 | `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | `JaSolonPlugin`、`autoconfigure/*`（统一 `ja.storage.*`、`ModelRouteResolver`、25 个 `Ja*Properties`）、`web/AgentSseBridge`、`web/ProtocolSseBridge` |
 | `ja-testkit` | `io.github.kongweiguang.ja.testkit` | `ScriptedModelScenario`、`RecordingTool`、`ApprovalScenario`、`ManualClock`、`FaultInjectingStore`、`StoreContract` |
@@ -114,4 +113,4 @@ Ja 0.3.6 保留了 DDD 的依赖倒置、聚合约束和端口隔离，同时去
 - 动手跑起第一个 Agent：[快速开始](/guide/quickstart)
 - 深入 6 阶段执行引擎与事件机制：[运行时、双层循环与事件体系](/core/runtime-and-loop)
 - 查看 3 套可直接落地的端到端实战配方：[端到端实战 Cookbook](/guide/cookbook)
-- 了解 12 大官方扩展模块：[扩展体系总览](/integrations/overview)
+- 了解全部官方扩展模块：[扩展体系总览](/integrations/overview)

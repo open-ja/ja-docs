@@ -1,6 +1,6 @@
 ---
 title: Multimodal & Attachments
-description: Native image, PDF, and text document inputs with MIME + magic-byte checks, 4-dimensional budgets, and tenant-scoped binary storage.
+description: Native image (inline base64 and external HTTP/HTTPS URL), PDF, and text document inputs with SSRF-hardened URL validation, 4-dimensional budgets, and ACID inline / pluggable blob persistence.
 ---
 
 <!-- @author kongweiguang -->
@@ -9,9 +9,10 @@ description: Native image, PDF, and text document inputs with MIME + magic-byte 
 
 ## 1. Supported Content Blocks
 
-| Content Block | Modality | Default Allowed MIME Types |
+| Content Block | Modality | Default Allowed MIME Types / Forms |
 | --- | --- | --- |
-| `ImageContent(base64Data, mimeType)` | `IMAGE` | `image/png`, `image/jpeg`, `image/webp`, `image/gif` |
+| `new ImageContent(base64Data, mimeType)` / `ImageContent.base64(base64Data, mimeType)` | `IMAGE` | Inline base64: `image/png`, `image/jpeg`, `image/webp`, `image/gif` |
+| `ImageContent.url(url)` / `ImageContent.url(url, mimeType)` | `IMAGE` | External HTTP(S) URL (optional MIME hint; mutually exclusive with base64) |
 | `DocumentContent(base64Data, mimeType, fileName)` | `PDF` | `application/pdf` |
 | `DocumentContent(base64Data, mimeType, fileName)` | `TEXT_DOCUMENT` | `text/plain`, `text/markdown`, `text/csv`, `application/json` |
 
@@ -23,11 +24,33 @@ import io.github.kongweiguang.ja.ai.model.UserMessage;
 import java.util.List;
 
 UserMessage multimodal = new UserMessage(List.of(
-        TextContent.of("Check whether the receipt screenshot matches the total on the PDF invoice."),
-        new ImageContent(pngBase64, "image/png"),
+        TextContent.of("Check whether these receipt screenshots match the total on the PDF invoice."),
+        ImageContent.base64(pngBase64, "image/png"),
+        ImageContent.url("https://cdn.example.com/receipt.png", "image/png"),
         new DocumentContent(pdfBase64, "application/pdf", "invoice.pdf")));
 session.prompt(multimodal);
 ```
+
+### External Image URL Validation & Provider Matrix
+
+`ImageContent.url(...)` **bypasses `AttachmentBlobStore` completely** (no byte fetch or blob upload). At construction time, **`ImageUrlValidator`** performs **syntactic, non-DNS-blocking SSRF validation**:
+
+- Permits only `http` / `https` schemes (max length `8192`) without whitespace or ISO control characters;
+- Rejects userinfo (`user:pass@`), `%`-encoded host sequences / zone IDs, `localhost`, and `*.localhost`;
+- Rejects non-canonical numeric/shorthand IPv4 forms (decimal, hex, octal, or fewer than 4 octets) and blocks private, loopback, link-local / cloud metadata (`169.254.0.0/16`), CGNAT (`100.64.0.0/10`), multicast, and reserved IPv4/IPv6 ranges (including IPv4-mapped IPv6);
+- Redacts query/fragment tokens (and malformed userinfo) in `toString()`, summary transcripts, and SSE wire events.
+
+| Provider API | `ImageContent.url(...)` Mapping |
+| --- | --- |
+| OpenAI Chat Completions | `image_url.url` |
+| OpenAI Responses | `input_image.image_url` |
+| Anthropic Messages | `source.type = "url"` |
+| Google Gemini | Fails fast with **`UNSUPPORTED_MEDIA` (`A0415`)** before any HTTP call |
+
+:::tip[Practical Guidance: Attachments vs. Workspace / Business OSS + Tools]
+- **Ordinary or large business files** (Excel sheets, large logs, long PDFs, source code) should live in the workspace or your business OSS with only a path or ID in the prompt, read on demand by tools;
+- **`ImageContent.url(...)` or inline attachments** are intended for direct visual understanding or short documents sent straight to the model.
+:::
 
 ## 2. Four-Dimensional Hard Budgets & Validation
 
@@ -40,6 +63,10 @@ session.prompt(multimodal);
 
 Effective limits are `AttachmentLimits.intersect(runtimeLimits, modelCapabilities.attachmentLimits)`. Use `AttachmentLimits.none()` to disable attachments entirely.
 
-## 3. Metadata / Binary Separation
+## 3. Attachment Persistence (ACID Inline / Local / Custom Blob SPI)
 
-Session entries (`ja_entry`) store only lightweight `AttachmentRef` metadata, while `ja_attachment` stores metadata and `storage_key` (**zero database BLOBs**). Binary payloads live in **`AttachmentBlobStore`** (`LocalFileAttachmentBlobStore` under a single 64-char SHA-256 hash dir or `S3AttachmentBlobStore` via `ja-blob-s3`, verified by 64-hex SHA-256 and `maxObjectBytes`; see [Storage & Blob Stores](/en/integrations/storage-and-blobs)). Once historical messages are compacted by a `COMPACTION` entry, old attachments automatically drop out of `effectiveHistory` preflight checks.
+- **JDBC 5-table WAL v2 mode**: session WAL entries store only lightweight `AttachmentRef` metadata, and binary payloads default to ACID inline **`ja_session_attachment.payload_bytes`** (no hidden local `blobs/` directory is created). Supplying a custom non-`InMemoryAttachmentBlobStore` bean (for OSS/MinIO/S3) automatically switches storage to `blob_ref`.
+- **Local mode**: `LocalStorageBundle`'s `LocalFileAttachmentBlobStore` writes under `{dataDir}/blobs/` (single 64-char SHA-256 hash dir + `.ja-meta/` integrity sidecars).
+- **External URL images**: `ImageContent.url(...)` bypasses `AttachmentBlobStore` entirely and stores only the validated URL reference.
+
+Once historical messages are compacted by a `COMPACTION` entry, old attachments automatically drop out of `effectiveHistory` preflight checks. See [Storage & Blob Stores](/en/integrations/storage-and-blobs).

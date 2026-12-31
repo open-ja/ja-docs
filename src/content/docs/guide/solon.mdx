@@ -1,6 +1,6 @@
 ---
 title: Solon 集成
-description: 使用 ja-solon-starter 接入 Solon 4.1，包含统一 ja.storage.* 配置、显式 Props 绑定、JDBC/Local/S3/Redis、ModelRouteResolver、拆分式 POST /runs + 可重连 solon-web-sse 桥接。
+description: 使用 ja-solon-starter 接入 Solon 4.1，包含统一 ja.storage.* 配置、显式 Props 绑定、JDBC/Local/Redis、ModelRouteResolver、拆分式 POST /runs + 可重连 solon-web-sse 桥接。
 ---
 
 {/* @author kongweiguang */}
@@ -43,7 +43,12 @@ description: 使用 ja-solon-starter 接入 Solon 4.1，包含统一 ja.storage.
 
 ## 2. 配置 `app.yml`
 
-Solon Starter 通过 `JaPropertiesBinder` 做显式属性绑定，同时兼容 **kebab-case**（如 `max-turns`）与 **camelCase**（如 `maxTurns`），支持时长简写（`ms` / `s` / `m` / `h` / `d` 以及 ISO-8601 `PT...`）和逗号分隔列表，完整支持统一 **`ja.storage.*`**（`mode: auto | jdbc | local | ephemeral`、`local.dir`、`jdbc.auto-install-schema`）、`ja.agent.guardrail.*`、`ja.agent.tool-output.offload.*`、`ja.agent.tool-search.*`、`ja.agent.context.contributor-timeout`、`ja.agent.protocol.*`、`ja.agent.blob.s3.*`、`ja.agent.redis.*`、`model.base-url`、`model.temperature`、`http.*`、`pending-queue.*`、`budget.cost-policy`、`sse.max-timeout` 与三态 `auto-recovery`：
+Solon Starter 通过 `JaPropertiesBinder` 做显式属性绑定，同时兼容 **kebab-case**（如 `max-turns`）与 **camelCase**（如 `maxTurns`），支持时长简写（`ms` / `s` / `m` / `h` / `d` 以及 ISO-8601 `PT...`）和逗号分隔列表，完整支持统一 **`ja.storage.*`**（`mode: auto | jdbc | local | ephemeral`、`local.dir`、`jdbc.auto-install-schema`）、`ja.agent.guardrail.*`、`ja.agent.tool-output.offload.*`、`ja.agent.tool-search.*`、`ja.agent.context.contributor-timeout`、`ja.agent.protocol.*`、`ja.agent.redis.*`、`model.base-url`、`model.temperature`、`http.*`、`pending-queue.*`、`budget.cost-policy`、`sse.max-timeout` 与三态 `auto-recovery`。
+
+存储装配语义与 Spring Boot Starter 一致：
+- **JDBC 模式**：`JdbcAgentStore` 默认将附件内联存入 `ja_session_attachment.payload_bytes`（除非显式注册非 `InMemoryAttachmentBlobStore` 的自定义 `AttachmentBlobStore` Bean），不注册兜底 `InMemoryAttachmentBlobStore` Bean，并自动注册 `JdbcToolOutputStore`；
+- **Local 模式**：`LocalStorageBundle` 统一管理 `sessions/`、`blobs/` 与 `tool-outputs/`；
+- **Ephemeral 模式**（或 `auto` 下无存储模块）：使用 `InMemoryAgentStore` + `InMemoryAttachmentBlobStore`（开启工具输出卸载时装配 `InMemoryToolOutputStore`，或当存在自定义持久化 `AttachmentBlobStore` Bean 时适配为 `BlobToolOutputStore`）。
 
 ```yaml
 ja:

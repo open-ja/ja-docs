@@ -59,8 +59,8 @@ npx skills add open-ja/ja
   <Card title="强类型结构化输出与多模态" icon="puzzle">
     基于 Draft 2020-12 JSON Schema 校验并解码为 Java Record，支持 AUTO / NATIVE_JSON_SCHEMA / TOOL_FALLBACK 自纠错与图片/PDF 附件预算。
   </Card>
-  <Card title="12 大可选扩展与双框架 Starter" icon="setting">
-    按需组合本地重启耐久存储、12 表 JDBC（零 BLOB）、S3 对象存储、MCP、延迟工具搜索（<code>tool_search</code>）、<code>ja-protocol</code> 多协议转接器、Skills/JDBC 技能库、Sandbox 核心、Docker/K8s 沙箱、Redis 分布式扩展、37 项 Micrometer 指标及 Spring Boot / Solon Starter。
+  <Card title="可选扩展与双框架 Starter" icon="setting">
+    按需组合本地重启耐久存储、5 表 ACID WAL JDBC（默认内联附件 + 工具输出表）、MCP、延迟工具搜索（<code>tool_search</code>）、<code>ja-protocol</code> 多协议转接器、Skills、Sandbox 核心、Docker/K8s 沙箱、Redis 分布式扩展、37 项 Micrometer 指标及 Spring Boot / Solon Starter。
   </Card>
 </CardGrid>
 
@@ -75,7 +75,7 @@ flowchart TB
     end
 
     subgraph Core["ja-core (零外部框架依赖)"]
-        Engine["6 阶段 RunEngine · Pi 双层循环 · 延迟工具搜索 (tool_search) · 统一 ja_run_command"]
+        Engine["6 阶段 RunEngine · Pi 双层循环 · 延迟工具搜索 (tool_search) · 耐久控制命令"]
         Store["AgentStore 5 端口 · Tree Session + CAS · ToolIntent 账本"]
         Collab["统一 SuspensionBatch (含 EXTERNAL_CALL) · OutputContract · Sub-run · WireEventTranslator"]
         Gov["Input/Output/ToolGuardrail · 3 层压缩 · RunProfile · CostPolicy"]
@@ -87,7 +87,7 @@ flowchart TB
     end
 
     subgraph Ext["4 大正交扩展层 (按需引入)"]
-        Stor["storage/: ja-store-local · ja-store-jdbc (12 表) · ja-blob-s3"]
+        Stor["storage/: ja-store-local · ja-store-jdbc (5 表 WAL v2)"]
         Sbx["sandbox/: ja-sandbox-core · ja-sandbox-docker · ja-sandbox-k8s"]
         Cap["capabilities/: ja-skills · ja-skills-jdbc · ja-mcp · ja-protocol · ja-observability · ja-redis"]
     end
@@ -142,5 +142,5 @@ flowchart TB
 </CardGrid>
 
 :::note[版本说明]
-本站点完整对应 **Ja 0.3.6**（19 个 Maven Reactor 工程 / 18 个子模块，4 大正交分层）。如果你正在从早期版本迁移，请参阅 [变更日志与 v0.3.6 升级指南](/reference/changelog)。
+本站点完整对应 **Ja 0.3.6**（18 个 Maven Reactor 工程 / 17 个子模块，4 大正交分层）。如果你正在从早期版本迁移，请参阅 [变更日志与 v0.3.6 升级指南](/reference/changelog)。
 :::

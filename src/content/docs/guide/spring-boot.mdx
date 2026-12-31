@@ -1,6 +1,6 @@
 ---
 title: Spring Boot 集成
-description: 使用 ja-spring-boot-starter 接入 Spring Boot 3.5，包含统一 ja.storage.* 配置、JDBC/Local/S3/Redis 自动装配、ModelRouteResolver、拆分式 POST /runs + 可重连 SSE 与 JaHealthIndicator。
+description: 使用 ja-spring-boot-starter 接入 Spring Boot 3.5，包含统一 ja.storage.* 配置、JDBC/Local/Redis 自动装配、ModelRouteResolver、拆分式 POST /runs + 可重连 SSE 与 JaHealthIndicator。
 ---
 
 {/* @author kongweiguang */}
@@ -8,7 +8,7 @@ description: 使用 ja-spring-boot-starter 接入 Spring Boot 3.5，包含统一
 `ja-spring-boot-starter` 为 **Spring Boot 3.5**（基线 `3.5.14`）提供开箱即用的自动装配能力，同时严格保持 `ja-ai` 与 `ja-core` 的零 Spring 依赖。
 
 引入 Starter 后，你可以：
-- 通过 **`ja.storage.*`** 统一配置存储模式（`auto` | `jdbc` | `local` | `ephemeral`，优先级 `JDBC > LOCAL > EPHEMERAL`），通过 `ja.agent.*` 声明模型（含 `temperature`）、Guardrail、工具输出卸载、S3 Blob、Redis 分布式扩展、HTTP 连接池（`http.*`）、有界队列（`pending-queue.*`）、成本策略（`budget.cost-policy`）、压缩、重试、死循环保护、准入限流、审批、子任务、附件和 SSE 参数；
+- 通过 **`ja.storage.*`** 统一配置存储模式（`auto` | `jdbc` | `local` | `ephemeral`，优先级 `JDBC > LOCAL > EPHEMERAL`），通过 `ja.agent.*` 声明模型（含 `temperature`）、Guardrail、工具输出卸载、Redis 分布式扩展、HTTP 连接池（`http.*`）、有界队列（`pending-queue.*`）、成本策略（`budget.cost-policy`）、压缩、重试、死循环保护、准入限流、审批、子任务、附件和 SSE 参数；
 - 通过 **`ModelRouteResolver`** 自动解析官方协议默认基础地址与凭据，绝不跨源/跨协议静默继承主模型密钥；
 - 在任意 Spring `@Component` / `@Service` 上标注 `@JaTool`，由代理感知扫描器自动注册为工具；
 - 直接声明 `AgentStore`、`AgentExtension`、`AgentMiddleware`、`ToolGuardrail`、`RunProfile` 等 Bean，自动装配进全局共享的 `AgentRuntime`（并自动接入 `OtelExecutionTraceBridge` 与 Actuator `JaHealthIndicator`）；
@@ -83,12 +83,6 @@ ja:
       enabled: true
       allow-remote-media-urls: false
       max-inline-bytes: 20971520
-    blob:
-      s3:
-        enabled: false
-        # bucket: my-ja-bucket
-        # prefix: ja-attachments
-        # region: us-east-1
     redis:
       enabled: false
       # uri: ${JA_REDIS_URI}
@@ -234,7 +228,10 @@ public class RunController {
 Starter 通过自动配置类完成装配（全部受 `ja.agent.enabled=true` 控制）：
 
 1. **`JaObservabilityAutoConfiguration`**：当 classpath 存在 `ja-observability` 与 `MeterRegistry` Bean 且 `ja.agent.observability.enabled=true` 时，自动装配 `ObservabilityMiddleware`、绑定 `operationalMetrics(observability.metrics())`，并在存在 `opentelemetry-api` 时自动装配 `OtelExecutionTraceBridge`。
-2. **`JaAutoConfiguration` / `JaJdbcStoreAutoConfiguration` / `JaLocalStoreAutoConfiguration` / `JaS3BlobAutoConfiguration` / `JaRedisAutoConfiguration`**：按需注册默认 Bean（均带 `@ConditionalOnMissingBean`），按 `ja.storage.mode`（`JDBC > LOCAL > EPHEMERAL`）自动装配持久化后端，并按需接入 S3 对象存储与 Redis 分布式扩展。
+2. **`JaAutoConfiguration` / `JaJdbcStoreAutoConfiguration` / `JaLocalStoreAutoConfiguration` / `JaRedisAutoConfiguration`**：按需注册默认 Bean（均带 `@ConditionalOnMissingBean`），按 `ja.storage.mode`（`JDBC > LOCAL > EPHEMERAL`）自动装配持久化后端与 Redis 分布式扩展：
+   - **JDBC 模式**：`JdbcAgentStore` 默认将附件内联存入 `ja_session_attachment.payload_bytes`（除非宿主显式注册非 `InMemoryAttachmentBlobStore` 的自定义 `AttachmentBlobStore` Bean），**不会**注册兜底 `InMemoryAttachmentBlobStore` Bean（也不再打印重启丢失 WARN），并自动注册 `JdbcToolOutputStore`；
+   - **Local 模式**：`LocalStorageBundle` 统一管理 `sessions/`、`blobs/` 与 `tool-outputs/`；
+   - **Ephemeral 模式**（或 `auto` 下无存储模块）：装配 `InMemoryAgentStore` 与 `InMemoryAttachmentBlobStore`；开启 `tool-output.offload.enabled=true` 时注册 `InMemoryToolOutputStore`（若宿主提供自定义持久化 `AttachmentBlobStore` Bean，则自动适配为 `BlobToolOutputStore`）。
 3. **`JaWebAutoConfiguration` / `JaProtocolAutoConfiguration`**：当 classpath 存在 Spring MVC `SseEmitter` 与 `EventDelivery` 时，自动装配 `AgentSseBridge`；若同时引入了 `ja-protocol`，自动注册 `ProtocolAdapterRegistry` 与 `ProtocolSseBridge`（**默认不强制注册 HTTP 路由**，由业务 Controller 控制路由与鉴权，详见 [多协议转接器](/integrations/protocol)）。
 4. **`JaToolSearchAutoConfiguration`**：按 `ja.agent.tool-search.*` 装配 `ToolSearchOptions`（支持自定义 `ToolSearchStrategy` Bean 覆盖内置 `Bm25ToolSearchStrategy`）。
 5. **`JaHealthIndicator`**：当引入 Spring Boot Actuator 时，自动注册健康检查指标，反映 `RuntimeState`（`RUNNING` / `DRAINING` / `CLOSING` / `CLOSED`）、本地活跃负载（`activeLocalRuns` / `activeLocalTools`）与可选 JDBC Schema 探针。
@@ -316,5 +313,4 @@ Starter 通过自动配置类完成装配（全部受 `ja.agent.enabled=true` �
 | `ja.agent.observability.*` | `enabled=true`、`metrics-enabled=true`、`tracing-enabled=false`、`histogram-enabled=false`、`allowed-providers=[openai, anthropic, google, mock]` |
 | `ja.agent.guardrail.*` | `enabled=false`、`prompt-injection-enabled=true`、`prompt-injection-mode=BLOCK`、`pii-redaction-enabled=true`、`max-input-chars=null`、`max-output-chars=null`、`max-output-guard-retries=2` |
 | `ja.agent.tool-output.offload.*` | `enabled=false`、`max-bytes=65536`、`max-lines=2000`、`preview-lines=50`、`preview-bytes=8192`、`max-entries=1024`、`max-total-bytes=67108864` |
-| `ja.agent.blob.s3.*` | `enabled=false`、`bucket`、`prefix=ja-attachments`、`region=us-east-1`、`endpoint-override`、`force-path-style=false`、`access-key-id`、`secret-access-key`、`request-timeout=30s`、`max-object-bytes=52428800` |
 | `ja.agent.redis.*` | `enabled=false`、`uri`、`host=localhost`、`port=6379`、`password`、`database=0`、`ssl=false`、`key-prefix=ja`、`connect-timeout=2s`、`socket-timeout=2s`、`permit-ttl=60s`、`max-total-connections=16`、`live-events-enabled=true`、`admission-enabled=true` |

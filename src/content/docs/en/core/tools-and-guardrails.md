@@ -408,9 +408,9 @@ Alongside tool-call guardrails, Ja `0.3.6` provides **`InputGuardrail`** and **`
 - `pii-redaction-enabled` (`true`): bidirectional PII/credential redaction;
 - `max-input-chars` / `max-output-chars` (`null`), `max-output-guard-retries` (`2`).
 
-## 5. Large Output Offloading (`BlobToolOutputStore` + `read_tool_output`)
+## 5. Large Output Offloading (`ToolOutputStore` + `read_tool_output`)
 
-`DefaultToolOutputProjector` caps individual tool outputs at **64 KiB / 2,000 lines**, applying UTF-8-safe `head + tail` truncation so huge query results cannot blow out the context window. When `ja.agent.tool-output.offload.enabled=true`, `OffloadingToolOutputProjector` persists oversized outputs to a `ToolOutputStore` (use stateless **`BlobToolOutputStore`** on top of `AttachmentBlobStore` for multi-replica deployments) and exposes **`ReadToolOutputTool`** (`read_tool_output`, marked **`prunable = false`**) so models can page (up to `500` lines) or search literal substrings (up to `200` matches). Mark full-document tools (like `read_skill` or `read_file`) with **`prunable = false`** to opt out of Tier-1 pruning.
+`DefaultToolOutputProjector` caps individual tool outputs at **64 KiB / 2,000 lines**, applying UTF-8-safe `head + tail` truncation so huge query results cannot blow out the context window. When `ja.agent.tool-output.offload.enabled=true`, `OffloadingToolOutputProjector` persists oversized outputs to a `ToolOutputStore` backend—`InMemoryToolOutputStore` (ephemeral LRU), `LocalFileToolOutputStore` (`ja-store-local`), `JdbcToolOutputStore` (`ja-store-jdbc`, `ja_tool_output` table), or optional stateless **`BlobToolOutputStore`** (`ja-core`, adapting any custom persistent `AttachmentBlobStore`)—and exposes **`ReadToolOutputTool`** (`read_tool_output`, marked **`prunable = false`**) so models can page (up to `500` lines) or search literal substrings (up to `200` matches). Mark full-document tools (like `read_skill` or `read_file`) with **`prunable = false`** to opt out of Tier-1 pruning.
 
 ---
 

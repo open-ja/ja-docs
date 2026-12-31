@@ -59,7 +59,7 @@ flowchart TB
     end
 
     subgraph Infra["Storage & Realtime Media"]
-        DB["12-Table JDBC (H2 / PostgreSQL) + LocalStorageBundle (Zero DB BLOBs)"]
+        DB["5-Table ACID WAL v2 JDBC (H2 / PostgreSQL) + LocalStorageBundle"]
         LLM["Multi-Protocol LLMs (OpenAI · Anthropic · Gemini · DeepSeek · Magpie · demo-sim)"]
         LK["LiveKit Server (WebRTC) + OpenAI-Compatible STT / TTS"]
     end
@@ -83,7 +83,7 @@ flowchart TB
   <Card title="Split Run Start & Dual-Cursor SSE" icon="rocket">
     Decouples idempotent <code>POST /api/v1/sessions/&#123;sid&#125;/runs</code> (<code>202 Accepted</code>) from reconnectable <code>GET .../events</code> using <code>Last-Event-ID</code> and <code>deliveryMode: REPLAY | LIVE</code>.
   </Card>
-  <Card title="12-Table Zero-BLOB JDBC & Tree Sessions" icon="list-format">
+  <Card title="5-Table WAL v2 JDBC & Tree Sessions" icon="list-format">
     Runs <code>ja-store-jdbc</code> (file H2 locally, PostgreSQL in prod) + <code>ja-store-local</code> with interactive session tree branching, 3-tier context compaction (<code>/compact</code>), and offloaded tool output inspection.
   </Card>
   <Card title="HITL Suspension & Durable Recovery" icon="approve-check-circle">
@@ -201,7 +201,7 @@ ja-agent-demo/
   />
   <LinkCard
     title="Production Guide"
-    description="PostgreSQL 12-table setup, same-origin frontend packaging, and graceful drain() checklist."
+    description="PostgreSQL 5-table ACID WAL v2 setup, same-origin frontend packaging, and graceful drain() checklist."
     href="/ja-docs/en/reference/production-guide/"
   />
 </CardGrid>

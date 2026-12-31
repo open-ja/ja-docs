@@ -1,6 +1,6 @@
 ---
-title: JDBC 持久化（ja_schema_version + 11 张业务表，共 12 表）
-description: 使用 JdbcAgentStore 接入 PostgreSQL 16、MySQL 8.4 (utf8mb4_0900_bin) 与 H2，包含 12 表结构、零 DB BLOB、ja_run_command 与 SKIP LOCKED 并发抢占。
+title: JDBC 持久化（5 表 ACID WAL v2）
+description: 使用 JdbcAgentStore 接入 PostgreSQL 16、MySQL 8.4 (utf8mb4_0900_bin) 与 H2，采用数据库完全自包含的 5 表 ACID WAL v2 Schema、默认内联附件与 JdbcToolOutputStore。
 ---
 
 <!-- @author kongweiguang -->
@@ -21,51 +21,43 @@ description: 使用 JdbcAgentStore 接入 PostgreSQL 16、MySQL 8.4 (utf8mb4_090
 import io.github.kongweiguang.ja.store.jdbc.JdbcAgentSchema;
 import io.github.kongweiguang.ja.store.jdbc.JdbcAgentStore;
 import io.github.kongweiguang.ja.store.jdbc.JdbcDialect;
+import io.github.kongweiguang.ja.store.jdbc.JdbcToolOutputStore;
 
-// 1. 导出 Flyway/Liquibase DDL 脚本（注意使用 JdbcDialect！）
+// 1. 导出 Flyway/Liquibase DDL 脚本
 String ddl = JdbcAgentSchema.ddlScript(JdbcDialect.POSTGRESQL);
 
 // 2. 启动时幂等建表与校验（生产无 DDL 权限账号改用 verify(dataSource)）
 JdbcAgentSchema.install(dataSource);
+
+// 3. 默认将附件内联存入 ja_session_attachment.payload_bytes；如需外置可传入自定义 AttachmentBlobStore
 JdbcAgentStore store = new JdbcAgentStore(dataSource);
+JdbcToolOutputStore toolOutputStore = new JdbcToolOutputStore(dataSource);
 ```
 
-:::tip[方言枚举区别（防错提醒）]
-`JdbcAgentSchema.ddlScript(...)` 接收 **`JdbcDialect`**；而 `ja-skills-jdbc` 中的 `JdbcSkillSchema.ddlScript(...)` 接收 **`JdbcSkillSchema.Dialect`**。
-:::
+## 2. 5 表 ACID WAL v2 Schema（`schema_version = 2`）
 
-## 2. 共 12 张表：`ja_schema_version` + 11 张业务表
-
-Ja 0.3.6 采用统一的 **`ja_schema_version`**（`component = 'agent-store'`，`schema_version = 1`）加 **11 张**全部以 `(tenant_id, user_id, session_id)` 为复合主键/外键前缀的存储表（级联 `ON DELETE CASCADE`）：
+`ja-store-jdbc` 已精简为**完全自包含于数据库的 5 表 ACID WAL v2 结构**（替代已退场的 12 表 v1 Schema），不再在 JDBC 模式下创建任何隐藏的本地 `blobs/` 目录：
 
 | # | 表名 | 核心职责 |
 | --- | --- | --- |
-| 0 | `ja_schema_version` | 组件 Schema 版本跟踪（`component='agent-store'`, `schema_version=1`） |
-| 1 | `ja_session` | 会话头信息、`version` CAS、`tip_entry_id`、`active_run_id` |
-| 2 | `ja_entry` | 只追加树形会话节点（`parent_id`, `revision`, `entry_kind`） |
-| 3 | `ja_attachment` | 多模态附件**元数据与外部 `storage_key`**（`VARCHAR(512) NOT NULL`，**零数据库 BLOB**，载荷交由 `AttachmentBlobStore`） |
-| 4 | `ja_operation` | 请求幂等键与指纹绑定 |
-| 5 | `ja_run` | 运行状态机、租约围栏、子运行血缘、Profile 快照、费用标量列（`estimated_cost_currency` / `estimated_cost_amount` + `idx_ja_run_cost`） |
-| 6 | `ja_checkpoint` | 每运行最新单行检查点：`(tenant_id, user_id, session_id, run_id, revision, payload_json, updated_at_ms)` |
-| 7 | `ja_tool_intent` | 工具意图与结果账本（`execution_key` 唯一，含独立可空 `projected_result_json` 与 `NOT NULL tool_origin_json`） |
-| 8 | `ja_suspension` | 统一挂起批主表 |
-| 9 | `ja_suspension_item` | 挂起子项请求、决策与超时 |
-| 10 | `ja_run_event` | 里程碑事件持久化日志（绝不存高频 Token 增量） |
-| 11 | `ja_run_command` | 统一耐久控制命令队列（`STEER` / `FOLLOW_UP` / `PAUSE` / `RESUME`） |
+| 1 | `ja_schema_meta` | Schema 版本元数据表（`schema_version = 2`、`updated_at`） |
+| 2 | `ja_session_index` | 轻量会话索引与行锁串行化表（复合主键 `(tenant_id, user_id, session_id)`，维护标题、活跃/等待/未知运行计数、挂起标记、费用 JSON 与 `next_seq`） |
+| 3 | `ja_session_wal` | 只追加有序 WAL 行存储表（`(tenant_id, user_id, session_id, seq)`，`line_json`；外键 `ON DELETE CASCADE` 关联 `ja_session_index`） |
+| 4 | `ja_session_attachment` | 会话级附件元数据与二进制载荷表（默认 ACID 内联存入 `payload_bytes`；若宿主提供自定义 `AttachmentBlobStore` Bean 则写入 `blob_ref`，`CHECK (blob_ref IS NOT NULL OR payload_bytes IS NOT NULL)`，外键 `ON DELETE CASCADE`） |
+| 5 | `ja_tool_output` | 独立的按会话分区超长工具输出表（`JdbcToolOutputStore`；**刻意不加指向 `ja_session_index` 的外键**以便独立使用，与 `JdbcAgentStore` 联用时由 `delete` / `purge` / `purgeArchivedSessionsBefore` 在同一事务中原子清理） |
 
 ## 3. 数据库方言与并发特性
 
-| 数据库 | CI 实测版本 | 大 JSON 列 | 关键要求与特性 |
+| 数据库 | CI 实测版本 | 大 JSON / 二进制列 | 关键要求与特性 |
 | --- | --- | --- | --- |
-| PostgreSQL | **16** | `TEXT`（兼容 `jsonb`） | 生产首选；支持 `FOR UPDATE SKIP LOCKED` 无阻塞恢复抢占 |
-| MySQL | **8+（CI 实测 8.4）** | `LONGTEXT` | **仅面向 MySQL 8+**（`ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin`，**不支持 MariaDB**）；支持 `FOR UPDATE SKIP LOCKED` |
-| H2 | **2.3** | `CLOB` | 适合本地开发与内存测试 |
+| PostgreSQL | **16** | `TEXT` / `BYTEA` | 生产首选；支持 ACID 事务与行级锁 |
+| MySQL | **8+（CI 实测 8.4）** | `LONGTEXT` / `LONGBLOB` | **仅面向 MySQL 8+**（`ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin`，**不支持 MariaDB**） |
+| H2 | **2.3** | `CLOB` / `BLOB` | 适合本地开发与内存测试 |
 
-- **零 DB BLOB 设计**：附件二进制载荷全部卸载到 `LocalFileAttachmentBlobStore`（`ja-store-local`）或 `S3AttachmentBlobStore`（`ja-blob-s3`），数据库表仅存索引与 `storage_key`，大幅降低主库备份与 IO 压力。
-- **高效费用汇总索引**：`ja_run` 将估算费用拆为标量列 `estimated_cost_currency` + `estimated_cost_amount` 并建立 `idx_ja_run_cost`，避免全表解析 JSON。
-- **`FOR UPDATE SKIP LOCKED` 并发抢占**：多节点并发恢复与续跑时，对 `ja_session` 与 `ja_run` 启用 `SKIP LOCKED` 跳过已被其他节点锁定的行，彻底减少锁等待与无效冲突。
-- **事务化控制命令队列（`ja_run_command`）**：`STEER` / `FOLLOW_UP` / `PAUSE` / `RESUME` 全部耐久入队，支持执行前排空、事务化拒收与 `FinishRun` 原子校验。
-- **严格 Schema 校验**：`install()` 与 `verify()` 会校验全部 12 张表结构、主键、唯一约束、外键级联、二级索引及 MySQL `utf8mb4_0900_bin` 排序规则，若检测到旧版或结构不匹配表会显式拒绝启动。
+- **默认数据库自包含**：附件字节默认通过 ACID 事务直接写入 `ja_session_attachment.payload_bytes`，超长工具输出通过 `JdbcToolOutputStore` 写入 `ja_tool_output`，无需挂载共享本地目录或额外部署对象存储模块。
+- **可选自定义 `AttachmentBlobStore` SPI**：如果宿主容器显式注册了非 `InMemoryAttachmentBlobStore` 的自定义 `AttachmentBlobStore` Bean（例如封装 OSS/MinIO/S3），`JaJdbcStoreAutoConfiguration` 会自动切换为外置存储模式（写入 `blob_ref`）。详见 [本地与可插拔存储](/integrations/storage-and-blobs)。
+- **原子清理**：`JdbcAgentStore.delete(...)`、`purge(...)` 与 `purgeArchivedSessionsBefore(...)` 会在同一 ACID 事务内同步清理 `ja_tool_output` 中对应会话的输出记录。
+- **严格 Schema 校验**：`install()` 与 `verify()` 会校验全部 5 张表、必填列及 `ja_schema_meta.schema_version = 2`；检测到旧版表或缺失列会显式抛出 `SessionStorageException` 拒绝启动。
 
 ## 4. Starter 配置示例
 

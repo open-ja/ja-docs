@@ -59,8 +59,8 @@ Every documentation page includes **Copy page / Open in ChatGPT / Open in Claude
   <Card title="Typed Structured Output & Multimodal" icon="puzzle">
     Draft 2020-12 JSON Schema validation decoded into Java Records with AUTO / NATIVE_JSON_SCHEMA / TOOL_FALLBACK self-correction, plus native image/PDF attachment budgets.
   </Card>
-  <Card title="12 Optional Extensions & Dual Starters" icon="setting">
-    Compose local/JDBC/S3 storage (12 JDBC tables, zero DB BLOBs), Deferred Tool Search (<code>tool_search</code>), <code>ja-protocol</code> multi-protocol adapters, Redis cluster fan-out & admission, MCP, filesystem/JDBC Skills, local/Docker/K8s sandboxes, 37 Micrometer metrics, and Spring Boot / Solon starters on demand.
+  <Card title="Optional Extensions & Dual Starters" icon="setting">
+    Compose local/JDBC storage (5-table ACID WAL v2 JDBC with inline attachments & <code>ja_tool_output</code>), Deferred Tool Search (<code>tool_search</code>), <code>ja-protocol</code> multi-protocol adapters, Redis cluster fan-out & admission, MCP, filesystem Skills, local/Docker/K8s sandboxes, 37 Micrometer metrics, and Spring Boot / Solon starters on demand.
   </Card>
 </CardGrid>
 
@@ -76,7 +76,7 @@ flowchart TB
 
     subgraph Core["ja-core (zero framework deps)"]
         Engine["6-Phase RunEngine · Pi Dual Loop · Deferred Tool Search (tool_search) · Steering / Follow-up"]
-        Store["AgentStore 5 Ports · Tree Session + CAS · ToolIntent · ja_run_command"]
+        Store["AgentStore 5 Ports · Tree Session + CAS · ToolIntent · Durable Commands"]
         Collab["Unified SuspensionBatch · OutputContract · Sub-run · External Call · WireEventTranslator"]
         Gov["3-Tier Compaction · Input/OutputGuardrail · Budget / CostPolicy · LoopGuard"]
     end
@@ -86,10 +86,10 @@ flowchart TB
         Stream["ModelEventSink · Bounded EventStream · Multimodal AttachmentLimits"]
     end
 
-    subgraph Ext["storage/ · sandbox/ · capabilities/ (12 opt-in extensions)"]
-        Storage["ja-store-local · ja-store-jdbc · ja-blob-s3"]
+    subgraph Ext["storage/ · sandbox/ · capabilities/ (opt-in extensions)"]
+        Storage["ja-store-local · ja-store-jdbc (5-table WAL v2)"]
         Sandbox["ja-sandbox-core · docker · k8s"]
-        Cap["ja-skills / jdbc · ja-mcp · ja-protocol · ja-observability · ja-redis"]
+        Cap["ja-skills · ja-mcp · ja-protocol · ja-observability · ja-redis"]
     end
 
     Direct --> Core
@@ -142,5 +142,5 @@ flowchart TB
 </CardGrid>
 
 :::note[Version Note]
-This site documents **Ja 0.3.6** (19 Reactor projects / 18 child modules across 4 orthogonal layers). See [Changelog & v0.3.6 Upgrade](/en/reference/changelog) for module coordinates and migration notes.
+This site documents **Ja 0.3.6** (18 Reactor projects / 17 child modules across 4 orthogonal layers). See [Changelog & v0.3.6 Upgrade](/en/reference/changelog) for module coordinates and migration notes.
 :::
