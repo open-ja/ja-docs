@@ -35,7 +35,7 @@ description: Write zero-credential deterministic tests using ScriptedModelScenar
 ```java
 ScriptedModelScenario scenario = new ScriptedModelScenario()
         .respondToolCall("call-1", "refund_order",
-                JsonObject.builder().put("orderId", "ORD-1024").put("amount", 128).build())
+                JsonMaps.of("orderId", "ORD-1024", "amount", 128))
         .respondText("Order ORD-1024 ", "refund of 128 completed.");
 
 RecordingTool refundTool = RecordingTool.builder("refund_order")

@@ -25,7 +25,7 @@ flowchart TD
 | `SuspensionKind` | 触发来源 | 请求载荷 | 回答载荷 | 外部可提交 |
 | --- | --- | --- | --- | --- |
 | `APPROVAL` | `@JaTool(requiresApproval=true)`、`ApprovalPolicy.requiredTools`、`GuardrailDecision.AskApproval` | `ApprovalRequest(toolCallId, toolName, argumentSummary, reason)` | `ApprovalAnswer(boolean approved, String reason)` | 是 |
-| `USER_INPUT` | 内置 `ask_user` 工具、`GuardrailDecision.AskInput` | `InputRequest(title, description, JsonObject schema)` | `InputSubmission(JsonObject values)` | 是 |
+| `USER_INPUT` | 内置 `ask_user` 工具、`GuardrailDecision.AskInput` | `InputRequest(title, description, Map<String, Object> schema)` | `InputSubmission(Map<String, Object> values)` | 是 |
 | `CHILD_WAIT` | 内置 `wait_subtasks` 工具 | `ChildWaitRequest(childRuns, requireAll, waitUntil)` | `ChildWaitResult(outcomes, timedOut)` | 否（运行时内部） |
 | `EXTERNAL_CALL` | `ToolExecutionTarget.EXTERNAL` 工具 | 外部调用参数与上下文快照 | 通过 `submitSuspension` 回填工具执行结果 | 是（客户端/远端 Worker） |
 
@@ -102,14 +102,15 @@ if (result.isSuccess() && result.finalMessage() != null) {
 
 ## 4. 内置 `ask_user` 结构化交互提问
 
-默认开启（可通过 `.enableAskUserTool(false)` 关闭）。用户提交表单后，通过 `InputSubmission(JsonObject values)` 恢复，内置 Schema 校验器自动校验字段合法性：
+默认开启（可通过 `.enableAskUserTool(false)` 关闭）。用户提交表单后，通过 `InputSubmission(Map<String, Object> values)` 恢复，内置 Schema 校验器自动校验字段合法性：
 
 ```java
 import io.github.kongweiguang.ja.agent.suspension.InputSubmission;
 import io.github.kongweiguang.ja.agent.suspension.SuspensionSubmission;
-import io.github.kongweiguang.ja.ai.json.JsonObject;
+import io.github.kongweiguang.ja.ai.json.JsonMaps;
+import java.util.Map;
 
-JsonObject formValues = JsonObject.builder()
+Map<String, Object> formValues = JsonMaps.builder()
         .put("environment", "staging")
         .put("confirmBackup", true)
         .build();

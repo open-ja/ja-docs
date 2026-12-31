@@ -35,7 +35,7 @@ description: 使用 ScriptedModelScenario、RecordingTool、ApprovalScenario、M
 ```java
 ScriptedModelScenario scenario = new ScriptedModelScenario()
         .respondToolCall("call-1", "refund_order",
-                JsonObject.builder().put("orderId", "ORD-1024").put("amount", 128).build())
+                JsonMaps.of("orderId", "ORD-1024", "amount", 128))
         .respondText("订单 ORD-1024 ", "已完成 128 元退款。");
 
 RecordingTool refundTool = RecordingTool.builder("refund_order")

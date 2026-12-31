@@ -34,11 +34,12 @@ import io.github.kongweiguang.ja.agent.tool.JaParam;
 import io.github.kongweiguang.ja.agent.tool.JaTool;
 import io.github.kongweiguang.ja.agent.tool.ReplayPolicy;
 import io.github.kongweiguang.ja.agent.tool.ToolCallContext;
-import io.github.kongweiguang.ja.ai.json.JsonObject;
+import io.github.kongweiguang.ja.ai.json.JsonMaps;
 import io.github.kongweiguang.ja.ai.model.ModelRef;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -71,16 +72,16 @@ public class RefundApprovalCookbook {
             if (!"refund_order".equals(tool.definition().name())) {
                 return new GuardrailDecision.Allow();
             }
-            BigDecimal amount = arguments.getNumber("amount")
-                    .map(n -> new BigDecimal(n.toString()))
-                    .orElse(BigDecimal.ZERO);
+            Object rawAmount = arguments.get("amount");
+            BigDecimal amount = rawAmount instanceof Number n ? JsonMaps.toBigDecimal(n) : BigDecimal.ZERO;
             if (amount.compareTo(new BigDecimal("10000")) > 0) {
                 return new GuardrailDecision.Deny("Automatic refund limit is 10,000; route to offline review");
             }
             if (amount.compareTo(new BigDecimal("500")) > 0) {
-                JsonObject summary = JsonObject.builder()
+                String orderId = JsonMaps.getString(arguments, "orderId");
+                Map<String, Object> summary = JsonMaps.builder()
                         .put("tenantId", ctx.sessionKey().tenantId())
-                        .put("orderId", arguments.getString("orderId").orElse(""))
+                        .put("orderId", orderId == null ? "" : orderId)
                         .put("amount", amount)
                         .build();
                 return new GuardrailDecision.AskApproval("Large refund requires finance review", summary);

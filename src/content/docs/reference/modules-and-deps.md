@@ -60,5 +60,5 @@ Ja 0.3.6 的根 Maven Reactor 包含 **18 个工程**（`ja-parent` + **17 个�
 新手常问：“现在已经有 Jackson 3 了，为什么 Ja 还用 Jackson 2？”原因有三点：
 
 1. **主流宿主生态兼容性**：Ja 的 Starter 面向当前企业生产最主流的 **Spring Boot `3.5.14`** 与 **Solon `4.1.1`**，JSON Schema 校验采用 **NetworkNT `1.5.9`**，这套生态全部基于 Jackson 2（`com.fasterxml.jackson.*`）。如果核心框架强上 Jackson 3（包名已改为 `tools.jackson.*`），业务工程会出现两套 Jackson 共存，自定义模块与序列化配置无法互通。
-2. **领域层已彻底隔离，演进成本极低**：Ja 在 `ja-ai` 中通过 **`JsonCodec`** 端口和自研不可变 **`JsonValue` / `JsonObject`** AST 将 Jackson 封装在内部实现里，公共 API 零泄漏 `JsonNode` 或 `ObjectMapper`。未来生态成熟时，既可平滑升级到 Jackson `2.21.x` LTS，也可在不破坏公共契约的前提下新增 Jackson 3 适配器。
+2. **领域层已彻底隔离，演进成本极低**：Ja 在 `ja-ai` 中通过极简纯 JDK **`JsonCodec`** 端口和 **`JsonMaps`** 工具（零手写 JSON AST）将 Jackson 封装在内部实现里，公共 API 只暴露标准 `Map<String, Object>` / `List<Object>`，零泄漏 `JsonNode` 或 `ObjectMapper`。未来生态成熟时，既可平滑升级到 Jackson `2.21.x` LTS，也可在不破坏公共契约的前提下新增 Jackson 3 适配器。
 3. **防止传递依赖暗中污染**：Maven Enforcer 显式禁止 `tools.jackson.core:*`、`com.openai:*` 和 `com.anthropic:*`，确保依赖树干净、轻量化且不被单一厂商 SDK 锁定。

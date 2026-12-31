@@ -25,7 +25,7 @@ flowchart TD
 | `SuspensionKind` | Trigger | Request Payload | Answer Payload | Externally Submittable |
 | --- | --- | --- | --- | --- |
 | `APPROVAL` | `@JaTool(requiresApproval=true)`, `ApprovalPolicy.requiredTools`, `GuardrailDecision.AskApproval` | `ApprovalRequest(toolCallId, toolName, argumentSummary, reason)` | `ApprovalAnswer(boolean approved, String reason)` | Yes |
-| `USER_INPUT` | Built-in `ask_user` tool, `GuardrailDecision.AskInput` | `InputRequest(title, description, JsonObject schema)` | `InputSubmission(JsonObject values)` | Yes |
+| `USER_INPUT` | Built-in `ask_user` tool, `GuardrailDecision.AskInput` | `InputRequest(title, description, Map<String, Object> schema)` | `InputSubmission(Map<String, Object> values)` | Yes |
 | `CHILD_WAIT` | Built-in `wait_subtasks` tool | `ChildWaitRequest(childRuns, requireAll, waitUntil)` | `ChildWaitResult(outcomes, timedOut)` | No (internal) |
 | `EXTERNAL_CALL` | Tools marked `ToolExecutionTarget.EXTERNAL` | External tool call payload (name, arguments, call ID) | Tool outcome submitted via `submitSuspension` | Yes |
 
@@ -102,14 +102,15 @@ if (result.isSuccess() && result.finalMessage() != null) {
 
 ## 4. Built-in `ask_user` Structured Input Tool
 
-Enabled by default (disable via `.enableAskUserTool(false)`). When the user submits the form, resume with `InputSubmission(JsonObject values)`—validated automatically against the request JSON Schema:
+Enabled by default (disable via `.enableAskUserTool(false)`). When the user submits the form, resume with `InputSubmission(Map<String, Object> values)`—validated automatically against the request JSON Schema:
 
 ```java
 import io.github.kongweiguang.ja.agent.suspension.InputSubmission;
 import io.github.kongweiguang.ja.agent.suspension.SuspensionSubmission;
-import io.github.kongweiguang.ja.ai.json.JsonObject;
+import io.github.kongweiguang.ja.ai.json.JsonMaps;
+import java.util.Map;
 
-JsonObject formValues = JsonObject.builder()
+Map<String, Object> formValues = JsonMaps.builder()
         .put("environment", "staging")
         .put("confirmBackup", true)
         .build();

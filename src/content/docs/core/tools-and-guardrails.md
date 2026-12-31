@@ -222,7 +222,7 @@ public class OrderQueryTools {
 | --- | --- |
 | `String` | 封装为成功的 `ToolResult.text(str)` |
 | `ToolResult` | 原样透传（可精细控制 `isError`、`details`、`terminate`、多模态 `ContentBlock`） |
-| `JsonValue`（如 `JsonObject` / `JsonArray`） | 序列化为 JSON 文本，同时作为 `details` 审计载荷保留 |
+| `Map<String, Object>` | Jackson 2 序列化为 JSON 文本，并归一化解析写入 `details` |
 | `ContentBlock` / `List<ContentBlock>` | 直接作为模型可见内容块（适合返回图片等非文本结果） |
 | 任意 POJO / `Record` / 集合 / 数字 / 布尔 | Jackson 2 序列化为 JSON 文本，并尝试解析写入 `details` |
 | `void` / 返回 `null` | 封装为 `ToolResult.text("")` |
@@ -241,7 +241,7 @@ import io.github.kongweiguang.ja.agent.tool.ToolFlags;
 import io.github.kongweiguang.ja.agent.tool.ToolResult;
 import io.github.kongweiguang.ja.agent.tool.Tools;
 import io.github.kongweiguang.ja.ai.json.JacksonJsonCodec;
-import io.github.kongweiguang.ja.ai.json.JsonObject;
+import io.github.kongweiguang.ja.ai.json.JsonMaps;
 import java.util.concurrent.CompletableFuture;
 
 record FlatOrderFilter(String orderId, String status) {}
@@ -250,11 +250,11 @@ var jsonCodec = new JacksonJsonCodec();
 var flatSearchTool = Tools.define(
         "search_orders",
         "按顶层条件检索订单（平铺参数，无外层 request 包装）",
-        JsonObject.builder()
+        JsonMaps.builder()
                 .put("type", "object")
-                .put("properties", JsonObject.builder()
-                        .put("orderId", JsonObject.builder().put("type", "string").build())
-                        .put("status", JsonObject.builder().put("type", "string").build())
+                .put("properties", JsonMaps.builder()
+                        .put("orderId", JsonMaps.builder().put("type", "string").build())
+                        .put("status", JsonMaps.builder().put("type", "string").build())
                         .build())
                 .put("additionalProperties", false)
                 .build(),
@@ -264,7 +264,7 @@ var flatSearchTool = Tools.define(
                 .replayPolicy(ReplayPolicy.SAFE)
                 .build(),
         (ctx, args, cancel, updates) -> {
-            FlatOrderFilter filter = jsonCodec.deserialize(jsonCodec.toJson(args), FlatOrderFilter.class);
+            FlatOrderFilter filter = jsonCodec.fromJson(jsonCodec.toJson(args), FlatOrderFilter.class);
             return CompletableFuture.completedFuture(
                     ToolResult.text("matched tenant=" + ctx.sessionKey().tenantId() + " filter=" + filter));
         });
@@ -309,9 +309,9 @@ Ja 提供输入、输出与工具三道独立守卫边界：
 | --- | --- | --- |
 | `Allow` | `new GuardrailDecision.Allow()` | 放行 |
 | `Deny` | `new GuardrailDecision.Deny(String reason)` | 拒绝并将原因回传给模型 |
-| `Transform` | `new GuardrailDecision.Transform(JsonObject arguments)` | 改写参数后**强制二次 Schema 校验** |
-| `AskApproval` | `new GuardrailDecision.AskApproval(String reason, JsonObject argumentSummary)` | 挂起等待人工审批 |
-| `AskInput` | `new GuardrailDecision.AskInput(String title, String description, JsonObject schema)` | 挂起弹出表单收集信息（不能绕过强制审批） |
+| `Transform` | `new GuardrailDecision.Transform(Map<String, Object> arguments)` | 改写参数后**强制二次 Schema 校验** |
+| `AskApproval` | `new GuardrailDecision.AskApproval(String reason, Map<String, Object> argumentSummary)` | 挂起等待人工审批 |
+| `AskInput` | `new GuardrailDecision.AskInput(String title, String description, Map<String, Object> schema)` | 挂起弹出表单收集信息（不能绕过强制审批） |
 
 **评估不变量（非常重要）**：
 - **单趟不短路**：预检会对整批每个调用跑完所有守卫与 `beforeToolCall`，不会在遇到第一个 `AskApproval` 时提前停止——因此**后置的 `Deny` 永远压过前置的 `AskApproval`**。
@@ -321,18 +321,19 @@ Ja 提供输入、输出与工具三道独立守卫边界：
 ```java
 import io.github.kongweiguang.ja.agent.middleware.GuardrailDecision;
 import io.github.kongweiguang.ja.agent.middleware.ToolGuardrail;
-import io.github.kongweiguang.ja.ai.json.JsonObject;
+import io.github.kongweiguang.ja.ai.json.JsonMaps;
 import java.math.BigDecimal;
+import java.util.Map;
 
 ToolGuardrail refundGuardrail = (ctx, tool, args) -> {
     if (!"refund_order".equals(tool.definition().name())) {
         return new GuardrailDecision.Allow();
     }
-    // 若 refund_order 使用了嵌套 RefundRequest 对象参数，请从 args.getObject("request") 中取值
-    JsonObject payload = args.getObject("request").orElse(args);
-    BigDecimal amount = payload.getNumber("amount")
-            .map(n -> new BigDecimal(n.toString()))
-            .orElse(BigDecimal.ZERO);
+    // 若 refund_order 使用了嵌套 RefundRequest 对象参数，请从 JsonMaps.getObject(args, "request") 中取值
+    Map<String, Object> nested = JsonMaps.getObject(args, "request");
+    Map<String, Object> payload = nested != null ? nested : args;
+    Object rawAmount = payload.get("amount");
+    BigDecimal amount = rawAmount instanceof Number n ? JsonMaps.toBigDecimal(n) : BigDecimal.ZERO;
     if (amount.compareTo(new BigDecimal("10000")) > 0) {
         return new GuardrailDecision.Deny("单笔自动退款金额不能超过 10,000 元");
     }
@@ -351,8 +352,8 @@ ToolGuardrail refundGuardrail = (ctx, tool, args) -> {
 | --- | --- | --- |
 | `observeRun(RunKey)` | `RunStarted` 触发前 | 指标采集、追踪、审计 |
 | `transformContext(TurnContext, List<Message>)` | `PREPARE_TURN` | 请求级脱敏/过滤（不改库） |
-| `beforeToolCall(ToolCallContext, AgentTool, JsonObject)` | `PREPARE_TOOLS`（守卫之后） | 工具拦截、参数规范化 |
-| `afterToolCall(ToolCallContext, AgentTool, JsonObject, ToolResult)` | `EXECUTE_TOOLS`（裁剪之前） | 结果清洗、审计元数据 |
+| `beforeToolCall(ToolCallContext, AgentTool, Map<String, Object>)` | `PREPARE_TOOLS`（守卫之后） | 工具拦截、参数规范化 |
+| `afterToolCall(ToolCallContext, AgentTool, Map<String, Object>, ToolResult)` | `EXECUTE_TOOLS`（裁剪之前） | 结果清洗、审计元数据 |
 | `afterTurn(TurnContext)` | `FINALIZE_TURN` | 返回 `Optional<TurnDecision>` 控制继续或收口 |
 
 - `ContextContributor` 位于 **`io.github.kongweiguang.ja.agent.middleware`** 包，适合每轮按租户或业务上下文动态注入临时提示片段（如多租户 Skills 目录或外部长期记忆 Mem0 / ReMe / 自建表）。
@@ -366,8 +367,8 @@ import io.github.kongweiguang.ja.agent.middleware.ContextContributor;
 import io.github.kongweiguang.ja.agent.tool.AgentTool;
 import io.github.kongweiguang.ja.agent.tool.ToolCallContext;
 import io.github.kongweiguang.ja.agent.tool.ToolResult;
-import io.github.kongweiguang.ja.ai.json.JsonObject;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -382,7 +383,7 @@ AgentMiddleware auditMiddleware = new AgentMiddleware() {
 
     @Override
     public ToolResult afterToolCall(
-            ToolCallContext context, AgentTool tool, JsonObject arguments, ToolResult result) {
+            ToolCallContext context, AgentTool tool, Map<String, Object> arguments, ToolResult result) {
         log.info("tool={} tenant={} error={} duration={}",
                 tool.definition().name(),
                 context.sessionKey().tenantId(),

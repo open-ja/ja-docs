@@ -87,7 +87,7 @@ if (result.isSuccess()) {
 | --- | --- |
 | `OutputContracts.forRecord(id, MyRecord.class)` | **推荐**：从 Java Record 自动生成严格 Draft 2020-12 Schema |
 | `OutputContracts.of(id, MyType.class, customSchema)` | 支持精细化 `enum` / `minimum` / `pattern` 约束 |
-| `OutputContracts.json(id, customSchema)` | 动态 Schema，校验后直接得到 `JsonObject` |
+| `OutputContracts.json(id, customSchema)` | 动态 Schema，校验后直接得到 `Map<String, Object>` |
 | `OutputContracts.text()` | 默认纯文本契约（`id = "text"`） |
 
 | 策略模式 | 行为说明 |

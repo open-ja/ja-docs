@@ -87,7 +87,7 @@ Structured output reuses `JavaTypeSchemaGenerator` and enforces a closed root ob
 | --- | --- |
 | `OutputContracts.forRecord(id, MyRecord.class)` | **Recommended**: generates strict Draft 2020-12 Schema from a Java Record |
 | `OutputContracts.of(id, MyType.class, customSchema)` | Supports custom `enum` / `minimum` / `pattern` constraints |
-| `OutputContracts.json(id, customSchema)` | Dynamic Schema returning a validated `JsonObject` |
+| `OutputContracts.json(id, customSchema)` | Dynamic Schema returning a validated `Map<String, Object>` |
 | `OutputContracts.text()` | Default plain-text sentinel contract (`id = "text"`) |
 
 | Strategy Mode | Behavior |

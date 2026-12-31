@@ -222,7 +222,7 @@ public class OrderQueryTools {
 | --- | --- |
 | `String` | Wrapped as `ToolResult.text(str)` |
 | `ToolResult` | Passed through verbatim (control `isError`, `details`, `terminate`, multimodal `ContentBlock`) |
-| `JsonValue` (`JsonObject` / `JsonArray`) | Serialized to JSON text and preserved as `details` audit payload |
+| `Map<String, Object>` | Serialized with Jackson 2 to JSON text and normalized into `details` |
 | `ContentBlock` / `List<ContentBlock>` | Sent directly as model-visible content blocks (e.g. images) |
 | Any POJO / `Record` / collection / number / boolean | Serialized with Jackson 2 to JSON text and parsed into `details` |
 | `void` / `null` | Wrapped as `ToolResult.text("")` |
@@ -241,7 +241,7 @@ import io.github.kongweiguang.ja.agent.tool.ToolFlags;
 import io.github.kongweiguang.ja.agent.tool.ToolResult;
 import io.github.kongweiguang.ja.agent.tool.Tools;
 import io.github.kongweiguang.ja.ai.json.JacksonJsonCodec;
-import io.github.kongweiguang.ja.ai.json.JsonObject;
+import io.github.kongweiguang.ja.ai.json.JsonMaps;
 import java.util.concurrent.CompletableFuture;
 
 record FlatOrderFilter(String orderId, String status) {}
@@ -250,11 +250,11 @@ var jsonCodec = new JacksonJsonCodec();
 var flatSearchTool = Tools.define(
         "search_orders",
         "Search orders using flat top-level criteria (no request wrapper)",
-        JsonObject.builder()
+        JsonMaps.builder()
                 .put("type", "object")
-                .put("properties", JsonObject.builder()
-                        .put("orderId", JsonObject.builder().put("type", "string").build())
-                        .put("status", JsonObject.builder().put("type", "string").build())
+                .put("properties", JsonMaps.builder()
+                        .put("orderId", JsonMaps.builder().put("type", "string").build())
+                        .put("status", JsonMaps.builder().put("type", "string").build())
                         .build())
                 .put("additionalProperties", false)
                 .build(),
@@ -264,7 +264,7 @@ var flatSearchTool = Tools.define(
                 .replayPolicy(ReplayPolicy.SAFE)
                 .build(),
         (ctx, args, cancel, updates) -> {
-            FlatOrderFilter filter = jsonCodec.deserialize(jsonCodec.toJson(args), FlatOrderFilter.class);
+            FlatOrderFilter filter = jsonCodec.fromJson(jsonCodec.toJson(args), FlatOrderFilter.class);
             return CompletableFuture.completedFuture(
                     ToolResult.text("matched tenant=" + ctx.sessionKey().tenantId() + " filter=" + filter));
         });
@@ -306,9 +306,9 @@ Every Ja 0.3.6 tool exposes a strongly typed sealed **`ToolOrigin`** via `AgentT
 | --- | --- | --- |
 | `Allow` | `new GuardrailDecision.Allow()` | Proceed |
 | `Deny` | `new GuardrailDecision.Deny(String reason)` | Reject and return the reason to the model |
-| `Transform` | `new GuardrailDecision.Transform(JsonObject arguments)` | Rewrite arguments and **re-validate against Schema** |
-| `AskApproval` | `new GuardrailDecision.AskApproval(String reason, JsonObject argumentSummary)` | Suspend for human approval |
-| `AskInput` | `new GuardrailDecision.AskInput(String title, String description, JsonObject schema)` | Suspend with a form (cannot bypass mandatory approval) |
+| `Transform` | `new GuardrailDecision.Transform(Map<String, Object> arguments)` | Rewrite arguments and **re-validate against Schema** |
+| `AskApproval` | `new GuardrailDecision.AskApproval(String reason, Map<String, Object> argumentSummary)` | Suspend for human approval |
+| `AskInput` | `new GuardrailDecision.AskInput(String title, String description, Map<String, Object> schema)` | Suspend with a form (cannot bypass mandatory approval) |
 
 **Evaluation invariants (critical)**:
 - **Single-pass non-short-circuiting**: preflight runs every guardrail and `beforeToolCall` across every call without stopping at the first `AskApproval`—so a **later `Deny` always overrides an earlier `AskApproval`**.
@@ -318,18 +318,19 @@ Every Ja 0.3.6 tool exposes a strongly typed sealed **`ToolOrigin`** via `AgentT
 ```java
 import io.github.kongweiguang.ja.agent.middleware.GuardrailDecision;
 import io.github.kongweiguang.ja.agent.middleware.ToolGuardrail;
-import io.github.kongweiguang.ja.ai.json.JsonObject;
+import io.github.kongweiguang.ja.ai.json.JsonMaps;
 import java.math.BigDecimal;
+import java.util.Map;
 
 ToolGuardrail refundGuardrail = (ctx, tool, args) -> {
     if (!"refund_order".equals(tool.definition().name())) {
         return new GuardrailDecision.Allow();
     }
-    // If refund_order wraps a RefundRequest object parameter, read from args.getObject("request")
-    JsonObject payload = args.getObject("request").orElse(args);
-    BigDecimal amount = payload.getNumber("amount")
-            .map(n -> new BigDecimal(n.toString()))
-            .orElse(BigDecimal.ZERO);
+    // If refund_order wraps a RefundRequest object parameter, read from JsonMaps.getObject(args, "request")
+    Map<String, Object> nested = JsonMaps.getObject(args, "request");
+    Map<String, Object> payload = nested != null ? nested : args;
+    Object rawAmount = payload.get("amount");
+    BigDecimal amount = rawAmount instanceof Number n ? JsonMaps.toBigDecimal(n) : BigDecimal.ZERO;
     if (amount.compareTo(new BigDecimal("10000")) > 0) {
         return new GuardrailDecision.Deny("Single automatic refund cannot exceed 10,000");
     }
@@ -348,8 +349,8 @@ ToolGuardrail refundGuardrail = (ctx, tool, args) -> {
 | --- | --- | --- |
 | `observeRun(RunKey)` | Before `RunStarted` | Metrics, tracing, audit |
 | `transformContext(TurnContext, List<Message>)` | `PREPARE_TURN` | Request-level redaction/filtering (non-persistent) |
-| `beforeToolCall(ToolCallContext, AgentTool, JsonObject)` | `PREPARE_TOOLS` (after guardrails) | Interception, argument normalization |
-| `afterToolCall(ToolCallContext, AgentTool, JsonObject, ToolResult)` | `EXECUTE_TOOLS` (before pruning) | Result sanitization, audit metadata |
+| `beforeToolCall(ToolCallContext, AgentTool, Map<String, Object>)` | `PREPARE_TOOLS` (after guardrails) | Interception, argument normalization |
+| `afterToolCall(ToolCallContext, AgentTool, Map<String, Object>, ToolResult)` | `EXECUTE_TOOLS` (before pruning) | Result sanitization, audit metadata |
 | `afterTurn(TurnContext)` | `FINALIZE_TURN` | Return `Optional<TurnDecision>` to continue or stop |
 
 - `ContextContributor` lives in **`io.github.kongweiguang.ja.agent.middleware`**, suited for dynamic per-turn prompt fragments (e.g. tenant-scoped Skills directories or external long-term memory such as Mem0 / ReMe / custom tables).
@@ -363,8 +364,8 @@ import io.github.kongweiguang.ja.agent.middleware.ContextContributor;
 import io.github.kongweiguang.ja.agent.tool.AgentTool;
 import io.github.kongweiguang.ja.agent.tool.ToolCallContext;
 import io.github.kongweiguang.ja.agent.tool.ToolResult;
-import io.github.kongweiguang.ja.ai.json.JsonObject;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -379,7 +380,7 @@ AgentMiddleware auditMiddleware = new AgentMiddleware() {
 
     @Override
     public ToolResult afterToolCall(
-            ToolCallContext context, AgentTool tool, JsonObject arguments, ToolResult result) {
+            ToolCallContext context, AgentTool tool, Map<String, Object> arguments, ToolResult result) {
         log.info("tool={} tenant={} error={} duration={}",
                 tool.definition().name(),
                 context.sessionKey().tenantId(),

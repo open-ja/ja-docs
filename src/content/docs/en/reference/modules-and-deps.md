@@ -58,5 +58,5 @@ The root Maven Reactor of Ja `0.3.6` contains **18 projects** (`ja-parent` + **1
 ## 4. Why Pin Jackson 2.19.4 and Ban Jackson 3 & Vendor AI SDKs?
 
 1. **Mainstream host ecosystem alignment**: Ja starters target **Spring Boot `3.5.14`** and **Solon `4.1.1`**, and schema validation uses **NetworkNT `1.5.9`**—all running on Jackson 2 (`com.fasterxml.jackson.*`). Pulling Jackson 3 (`tools.jackson.*`) into the core would create dual-Jackson classpaths where custom modules and serializers cannot interoperate.
-2. **Clean domain isolation, low upgrade cost**: `ja-ai` encapsulates Jackson behind the **`JsonCodec`** port and an immutable **`JsonValue` / `JsonObject`** AST, leaking zero `JsonNode` or `ObjectMapper` types into public APIs.
+2. **Clean domain isolation, low upgrade cost**: `ja-ai` encapsulates Jackson behind the minimal pure-JDK **`JsonCodec`** port and **`JsonMaps`** helpers (zero custom JSON AST), exposing only standard `Map<String, Object>` / `List<Object>` and leaking zero `JsonNode` or `ObjectMapper` types into public APIs.
 3. **Transitive dependency hygiene**: Maven Enforcer bans `tools.jackson.core:*`, `com.openai:*`, and `com.anthropic:*` so third-party libraries cannot silently introduce conflicting runtimes or vendor SDK lock-in.
