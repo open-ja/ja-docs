@@ -273,7 +273,7 @@ var flatSearchTool = Tools.define(
 3. **Custom `AgentTool` SPI**: implement `AgentTool` directly to customize `origin()` or include external environment/policy digests in `environmentFingerprint()` (prevents approval drift across policy changes).
 
 :::tip[Never guess tool source from name prefixes: use sealed `ToolOrigin`]
-Every Ja 0.3.6 tool exposes a strongly typed sealed **`ToolOrigin`** via `AgentTool.origin()`:
+Every Ja 0.3.7 tool exposes a strongly typed sealed **`ToolOrigin`** via `AgentTool.origin()`:
 - `ToolOrigin.Local`: host JVM `@JaTool` or `Tools.define` tool;
 - `ToolOrigin.Extension`: tool registered by an `AgentExtension` (e.g. Skills, Workspace);
 - `ToolOrigin.Mcp`: remote MCP tool bridged by `McpExtension`.
@@ -403,7 +403,7 @@ ContextContributor memoryFacts = (turnContext, cancellation) -> {
 
 ## 4. Input/Output Content Guardrails (`InputGuardrail` & `OutputGuardrail`)
 
-Alongside tool-call guardrails, Ja `0.3.6` provides **`InputGuardrail`** and **`OutputGuardrail`** SPIs with built-in implementations (`PromptInjectionGuardrail`, `PiiRedactionGuardrail`, `ContentLengthGuardrail`) configured via `ja.agent.guardrail.*` (disabled by default):
+Alongside tool-call guardrails, Ja `0.3.7` provides **`InputGuardrail`** and **`OutputGuardrail`** SPIs with built-in implementations (`PromptInjectionGuardrail`, `PiiRedactionGuardrail`, `ContentLengthGuardrail`) configured via `ja.agent.guardrail.*` (disabled by default):
 
 - `prompt-injection-enabled` (`true`), `prompt-injection-mode` (`BLOCK`);
 - `pii-redaction-enabled` (`true`): bidirectional PII/credential redaction;

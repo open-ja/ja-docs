@@ -13,7 +13,7 @@ description: 使用 JdbcAgentStore 接入 PostgreSQL 16、MySQL 8.4 (utf8mb4_090
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-store-jdbc</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 

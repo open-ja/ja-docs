@@ -1,6 +1,6 @@
 ---
 title: 运行时、双层循环与事件体系
-description: 深入理解 Ja 0.3.6 的 6 阶段 RunEngine、双队列机制、两阶段优雅 drain()、CostPolicy、PendingQueuePolicy 与 31 种事件协议及 WireEventTranslator。
+description: 深入理解 Ja 0.3.7 的 6 阶段 RunEngine、双队列机制、两阶段优雅 drain()、CostPolicy、PendingQueuePolicy 与 31 种事件协议及 WireEventTranslator。
 ---
 
 <!-- @author kongweiguang -->
@@ -35,7 +35,7 @@ flowchart TB
 
 ### `RuntimeState` 与两阶段优雅排空（`drain`）
 
-Ja 0.3.6 明确建模运行时生命周期状态机 **`RuntimeState`**：`RUNNING` → `DRAINING` → `CLOSING` → `CLOSED`。在 Kubernetes 滚动发版时，先调用 `runtime.drain(Duration)` 停止受理新运行并等待活跃执行段收敛，再执行 `close()`：
+Ja 0.3.7 明确建模运行时生命周期状态机 **`RuntimeState`**：`RUNNING` → `DRAINING` → `CLOSING` → `CLOSED`。在 Kubernetes 滚动发版时，先调用 `runtime.drain(Duration)` 停止受理新运行并等待活跃执行段收敛，再执行 `close()`：
 
 ```java
 import io.github.kongweiguang.ja.agent.run.DrainResult;
@@ -48,7 +48,7 @@ runtime.close();
 
 ## 2. Pi 双层循环与 6 阶段 `RunEngine`
 
-无论是一次新请求、HITL 审批恢复、子任务唤醒还是节点崩溃后的自动恢复，Ja 0.3.6 中的一切推进都收敛到同一个确定性状态机 **`RunEngine.advance(...)`**。
+无论是一次新请求、HITL 审批恢复、子任务唤醒还是节点崩溃后的自动恢复，Ja 0.3.7 中的一切推进都收敛到同一个确定性状态机 **`RunEngine.advance(...)`**。
 
 ```mermaid
 flowchart TD
@@ -146,7 +146,7 @@ PendingQueuePolicy queuePolicy = PendingQueuePolicy.defaults(); // 64 items, 2 M
 
 ### 动态版本化 `RunProfile`、`AccessScope` 与 `ProfileCeiling`
 
-Ja 0.3.6 将应用级共享基础设施（`AgentRuntime`）与动态不可变 Agent 定义（`RunProfile`）彻底解耦，支持纯动态模式（仅配置 `profileResolver(...)` 即可构建 `AgentRuntime`，无需静态默认模型或 Profile）：
+Ja 0.3.7 将应用级共享基础设施（`AgentRuntime`）与动态不可变 Agent 定义（`RunProfile`）彻底解耦，支持纯动态模式（仅配置 `profileResolver(...)` 即可构建 `AgentRuntime`，无需静态默认模型或 Profile）：
 
 - **`RunProfileResolver` & `InMemoryRunProfileRegistry`**：统一按 `(SessionKey, profileId)` 解析活跃定义，并按 `(version, expectedFingerprint)` 解析历史版本供恢复使用；`InMemoryRunProfileRegistry` 使用原子不可变快照、同版本不可变校验及租户 tombstone（防撤权后回退到全局 Profile）。
 - **三态 `AccessScope`（fail-closed）**：显式区分 `ALL` / `NONE` / `ONLY(ids)`（`only(Set.of())` 归一化为 `NONE`，已移除不安全的 `fromLegacyAllowlist`），彻底杜绝“撤销最后一个工具反而变成全放行”。

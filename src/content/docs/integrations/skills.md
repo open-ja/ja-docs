@@ -72,7 +72,7 @@ disable-model-invocation: false
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-skills</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 
@@ -114,13 +114,13 @@ skills.onSnapshotChanged(() -> System.out.println("Skills 快照已刷新"));
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-skills</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 
 ### Schema 版本表与单表 `ja_skill`
 
-Ja 0.3.6 在统一的 `ja_schema_meta` 表中注册 `agent-skills`（`schema_version = 1`，与 `agent-store` 共用），并创建单表 `ja_skill`（复合主键 `(tenant_id, namespace, name)`，包含必填列 `updated_at_ms BIGINT NOT NULL`；MySQL 8.4 强制 `utf8mb4_0900_bin`）。注意 **`SkillScope` 的 `tenantId` / `namespace` 严禁包含首尾空白或 NUL 字符**。
+Ja 0.3.7 在统一的 `ja_schema_meta` 表中注册 `agent-skills`（`schema_version = 1`，与 `agent-store` 共用），并创建单表 `ja_skill`（复合主键 `(tenant_id, namespace, name)`，包含必填列 `updated_at_ms BIGINT NOT NULL`；MySQL 8.4 强制 `utf8mb4_0900_bin`）。注意 **`SkillScope` 的 `tenantId` / `namespace` 严禁包含首尾空白或 NUL 字符**。
 
 ### 完整读写分离示例（管理端写入 + 运行时多租户读取）
 

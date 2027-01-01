@@ -15,7 +15,7 @@ The module depends only on `ja-core`, `ja-ai`, and `slf4j-api`—with **zero Spr
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-protocol</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 

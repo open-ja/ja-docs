@@ -15,7 +15,7 @@ description: 使用 ja-solon-starter 接入 Solon 4.1，包含统一 ja.storage.
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-solon-starter</artifactId>
-    <version>0.3.6</version>
+    <version>0.3.7</version>
   </dependency>
 
   <!-- 可选：仅当需要暴露 Solon SSE 端点时引入 -->
@@ -29,14 +29,14 @@ description: 使用 ja-solon-starter 接入 Solon 4.1，包含统一 ja.storage.
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-skills</artifactId>
-    <version>0.3.6</version>
+    <version>0.3.7</version>
   </dependency>
 
   <!-- 可选：生产多节点 JDBC 持久化（配合 ja.storage.mode: jdbc） -->
   <dependency>
     <groupId>io.github.kongweiguang</groupId>
     <artifactId>ja-store-jdbc</artifactId>
-    <version>0.3.6</version>
+    <version>0.3.7</version>
   </dependency>
 </dependencies>
 ```
@@ -212,7 +212,7 @@ public class RunController {
 
 ### 宿主自定义扩展配置示例
 
-使用下例前请在依赖中加入可选的 `io.github.kongweiguang:ja-skills:0.3.6`（Solon Starter 本身不传递该扩展模块）：
+使用下例前请在依赖中加入可选的 `io.github.kongweiguang:ja-skills:0.3.7`（Solon Starter 本身不传递该扩展模块）：
 
 ```java
 import io.github.kongweiguang.ja.skills.SkillsExtension;

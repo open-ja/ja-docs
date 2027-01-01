@@ -72,7 +72,7 @@ Additional safety limits enforced by `SkillMarkdownParser` and `SkillDocument`:
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-skills</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 
@@ -114,13 +114,13 @@ Optional JDBC skill persistence (`io.github.kongweiguang.ja.skills.jdbc.*`) is b
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-skills</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 
 ### Schema Version Table & Single Table `ja_skill`
 
-Ja `0.3.6` registers `agent-skills` (`schema_version = 1`) in the unified `ja_schema_meta` table (shared with `agent-store`) and creates the single table `ja_skill` (with `updated_at_ms BIGINT NOT NULL`) partitioned by composite `PRIMARY KEY (tenant_id, namespace, name)` (MySQL 8.4 enforces `utf8mb4_0900_bin`). Note that **`SkillScope` rejects leading/trailing whitespace and NUL characters**.
+Ja `0.3.7` registers `agent-skills` (`schema_version = 1`) in the unified `ja_schema_meta` table (shared with `agent-store`) and creates the single table `ja_skill` (with `updated_at_ms BIGINT NOT NULL`) partitioned by composite `PRIMARY KEY (tenant_id, namespace, name)` (MySQL 8.4 enforces `utf8mb4_0900_bin`). Note that **`SkillScope` rejects leading/trailing whitespace and NUL characters**.
 
 ### Complete Read/Write Separation Example (Admin Writer + Multi-Tenant Runtime Reader)
 

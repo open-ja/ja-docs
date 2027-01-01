@@ -13,7 +13,7 @@ description: 37 项低基数 Micrometer 指标（含 7 项实时运维指标）�
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-observability</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 
@@ -41,7 +41,7 @@ AgentRuntime runtime = Ja.agent()
         .build();
 ```
 
-## 2. 7 项实时运维指标（Ja 0.3.6 持续内置）
+## 2. 7 项实时运维指标（Ja 0.3.7 持续内置）
 
 | 指标名 | 类型 | 说明 |
 | --- | --- | --- |

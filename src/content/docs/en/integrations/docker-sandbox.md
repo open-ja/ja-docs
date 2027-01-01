@@ -13,7 +13,7 @@ description: Zero-heavy-dependency Docker CLI sandbox with network=none default,
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-sandbox-docker</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 
@@ -29,7 +29,7 @@ SandboxExtension dockerExt = new SandboxExtension(docker);
 
 ## 2. `DockerSecurityPolicy` Safe Defaults
 
-Ja `0.3.6` ships hardened **`DockerSecurityPolicy`** defaults:
+Ja `0.3.7` ships hardened **`DockerSecurityPolicy`** defaults:
 - **`networkMode = "none"`**: completely disables networking;
 - **`--cap-drop=ALL`**: drops all Linux capabilities;
 - **`--security-opt=no-new-privileges:true`**: blocks privilege escalation;

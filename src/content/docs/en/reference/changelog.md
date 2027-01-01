@@ -1,27 +1,42 @@
 ---
-title: Changelog & v0.3.6 Migration
-description: Ja 0.3.6 changelog (unified ja_schema_meta, 5-table ACID WAL v2, 23 shared Ja*Properties, Deferred Tool Search, ja-protocol 5 wire adapters, 18 projects / 17 child modules, 66 signed artifacts) and prior release notes.
+title: Changelog & v0.3.7 Migration
+description: Ja 0.3.7 changelog (pure-JDK JSON, unified ja_schema_meta, 5-table ACID WAL v2, 23 shared Ja*Properties, ImageContent URLs, Spring metadata & graceful drain) and prior release notes.
 ---
 
 {/* @author kongweiguang */}
 
-## Unreleased (Pre-Release Deep Acceptance & Refactoring)
+## v0.3.7 (2027-01-01)
+
+Consolidates Ja onto pure-JDK JSON and the self-contained **5-table ACID WAL v2** architecture (**18 Maven reactor projects / 17 child modules, 66 signed artifacts / 132 files**), unifies `ja_schema_meta` across `ja-store-jdbc` and `ja-skills`, adds SQL-pushed-down index queries and automatic physical WAL compaction, introduces multimodal `ImageContent.url(...)`, consolidates **23 shared `Ja*Properties`** via `ja-starter-common` with Spring configuration metadata and graceful drain lifecycle, and completes security, SSRF, virtual-thread, and real-world Magpie / PG16 / MySQL 8.4 / Redis 7 verification.
 
 ### Added
 - **Unified schema metadata & physical WAL compaction (`ja-core`, `ja-store-jdbc`, `ja-skills`)**:
   - Replaced per-component version tables with unified `ja_schema_meta (component VARCHAR(64) PK, schema_version INT, updated_at BIGINT)` shared by `agent-store` (v2) and `agent-skills`.
   - Expanded `ja_session_index` with `version`, `tip_entry_id`, `active_run_id`, and `metadata_json` plus five secondary indexes enabling SQL-pushed-down `listSessionSnapshots`, `listPendingWorkSessionIndex`, `listOpenSuspensionSessionIndex`, `listArchivedSessionIndexBefore`, and `listChildCandidateSessionIndex`.
-  - Added automatic physical WAL compaction (`state-checkpoint`) in `StateMachineAgentStore` and unified `FOR UPDATE SKIP LOCKED` claim handling via `tryWithSessionLock`.
+  - Added automatic physical WAL compaction (`state-checkpoint`) in `StateMachineAgentStore`, single-pass WAL replay, PostgreSQL transaction-local `idle_in_transaction_session_timeout` + DB clock alignment, and unified `FOR UPDATE SKIP LOCKED` claim handling via `tryWithSessionLock`.
+- **Self-contained 5-table ACID WAL v2 JDBC store (`ja-store-jdbc`)**: Consolidated persistence onto `ja_schema_meta`, `ja_session_index`, `ja_session_wal`, `ja_session_attachment` (inline `payload_bytes`), and `ja_tool_output` (`JdbcToolOutputStore`), while preserving custom `AttachmentBlobStore` bean extensibility.
+- **Multimodal `ImageContent.url(...)` (`ja-ai`, `ja-protocol`)**: Added external HTTP(S) image URL support across OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and `ja-protocol` with DNS-free syntactic SSRF checks (`ImageUrlValidator` / `ProtocolMediaGuard`) and query-string redaction.
 - **Starter metadata & operational lifecycle (`ja-starter-common`, `ja-spring-boot-starter`, `ja-solon-starter`)**:
+  - Consolidated **23** shared `Ja*Properties` classes 1:1 across Spring Boot and Solon in `ja-starter-common`.
   - Added `META-INF/additional-spring-configuration-metadata.json` covering all **23** `Ja*Properties` classes (28 groups, 152 properties) with `SpringConfigurationMetadataContractTest`.
   - Extracted sanitized `JaHealthProbe` filtering `ja_schema_meta WHERE component = 'agent-store'` and emitting only ANSI `sqlState`/`errorCode`.
   - Added graceful drain lifecycle hooks (`JaRuntimeDrainLifecycle` in Spring Boot, `preStop()` in Solon); exposed `AgentSseBridge.activeConnectionCount()` and auto-bound SSE/sandbox gauges.
   - Added `ja.agent.redis.permit-renew-interval` across `JaRedisProperties`, `JaRedisSupport`, and Solon `JaPropertiesBinder`.
 
 ### Changed & Fixed
-- **Architectural restraint**: Removed redundant `ServiceLoader` SPIs (`ProviderRegistryFactory` / `DefaultProviderRegistryFactory` and `ToolObjectScanner`); lowered InnoDB writable transactions to `READ COMMITTED` in `ja-store-jdbc`.
+- **Pure-JDK JSON & architectural restraint**: Removed custom `JsonValue` AST in favor of standard `Map<String, Object>` / `List<Object>` / `JsonMaps` backed by Jackson Databind; removed standalone `ja-blob-s3` and `ja-skills-jdbc` modules (folding optional JDBC skills support into `ja-skills`); removed redundant `ServiceLoader` SPIs (`ProviderRegistryFactory` / `DefaultProviderRegistryFactory` and `ToolObjectScanner`); lowered InnoDB writable transactions to `READ COMMITTED` in `ja-store-jdbc`; split `ExternalPostgresDatabaseIT` so PostgreSQL 16 and MySQL 8.4 CI runs execute with zero skips.
 - **Security & virtual-thread unpinning**: Cleared default NetworkNT `SchemaLoaders` with a 256-entry LRU cache; recursively rejected `$ref`/`$dynamicRef`/`$recursiveRef`/`$id`/`$schema` in `AskUserTool`; unified `ImageUrlValidator` and `ProtocolMediaGuard` to block `.local`/`.internal`/dotless hosts; stripped sensitive headers on cross-origin redirects in `OkHttpTransport`; added DNS-time SSRF validation to `OkHttpStreamableTransport`; replaced `synchronized` monitors with `ReentrantLock`/`Condition` across core, Redis, Skills, MCP, and Sandbox.
 - **Storage, core & protocol hardening**: Cascaded blob/tool-output deletes, symmetric 50 MiB limit, and SHA-256 read verification in `LocalStorageBundle`; fixed `PrepareToolsPhase` non-`ask_user` `InputSubmission` overlay + schema validation, monotonic `leaseUntil`, 64 KiB UTF-8 `ReadToolOutputTool` cap, context-aware `GoogleGeminiProvider.sanitizeSchema`, `ja-protocol` `turn.started`/`turn.end` and replay dispatch, `DockerSandboxFiles` `onTaint`, and virtual-thread offloading for blocking sandbox tools.
+
+### Upgrade Guide from `0.3.6` to `0.3.7`
+
+| Area | `0.3.6` | `0.3.7` |
+| --- | --- | --- |
+| Maven coordinates | `0.3.6` (19 projects / 18 child modules) | **`0.3.7`** (18 projects / 17 child modules, 66 signed artifacts) |
+| JSON model | `JsonValue` / `JsonObject` AST | Pure-JDK `Map<String, Object>` / `List<Object>` / `JsonMaps` |
+| JDBC schema | 12 tables / `ja_schema_version` | **5-table ACID WAL v2** / unified `ja_schema_meta` (inline BLOBs + `ja_tool_output`) |
+| External blob / JDBC skills | Standalone `ja-blob-s3` / `ja-skills-jdbc` | Removed; JDBC stores attachments inline with `JdbcToolOutputStore`, JDBC skills live in `ja-skills` |
+| Starter properties | 25 duplicated `Ja*Properties` per starter | **23** shared `Ja*Properties` in **`ja-starter-common`** (+ Spring metadata) |
 
 ## v0.3.6 (2026-12-30)
 

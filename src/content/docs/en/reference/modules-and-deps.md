@@ -5,7 +5,7 @@ description: Complete matrix of all 18 Maven reactor projects (17 child modules)
 
 {/* @author kongweiguang */}
 
-The root Maven Reactor of Ja `0.3.6` contains **18 projects** (`ja-parent` + **17 child modules**), all published under groupId `io.github.kongweiguang` at `https://github.com/open-ja/ja`.
+The root Maven Reactor of Ja `0.3.7` contains **18 projects** (`ja-parent` + **17 child modules**), all published under groupId `io.github.kongweiguang` at `https://github.com/open-ja/ja`.
 
 ## 1. Import `ja-bom`
 
@@ -17,7 +17,7 @@ The root Maven Reactor of Ja `0.3.6` contains **18 projects** (`ja-parent` + **1
     <dependency>
       <groupId>io.github.kongweiguang</groupId>
       <artifactId>ja-bom</artifactId>
-      <version>0.3.6</version>
+      <version>0.3.7</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>

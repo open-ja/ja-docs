@@ -1,13 +1,13 @@
 ---
 title: 参考应用（ja-agent-demo）
-description: 基于 Ja 0.3.6、Spring Boot 3.5、React 19 与 livekit-agents-java 0.1.3 的全栈参考应用，完整演示持久化 Agent、HITL 审批、多模态、子任务与独立 LiveKit 实时语音对话模式。
+description: 基于 Ja 0.3.7、Spring Boot 3.5、React 19 与 livekit-agents-java 0.1.3 的全栈参考应用，完整演示持久化 Agent、HITL 审批、多模态、子任务与独立 LiveKit 实时语音对话模式。
 ---
 
 {/* @author kongweiguang */}
 
 import { Card, CardGrid, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
 
-**[ja-agent-demo](https://github.com/open-ja/ja-agent-demo)** 是 OpenJa 社区维护的官方全栈参考应用（Apache-2.0），基于 **Java 21 + Spring Boot 3.5 + React 19 + Vite**，直接集成真实的 **Ja 0.3.6** 运行时与 **`livekit-agents-java 0.1.3`** 实时语音管线，用于帮助开发者在几分钟内直观体验并对照落地 Ja 的生产级最佳实践。
+**[ja-agent-demo](https://github.com/open-ja/ja-agent-demo)** 是 OpenJa 社区维护的官方全栈参考应用（Apache-2.0），基于 **Java 21 + Spring Boot 3.5 + React 19 + Vite**，直接集成真实的 **Ja 0.3.7** 运行时与 **`livekit-agents-java 0.1.3`** 实时语音管线，用于帮助开发者在几分钟内直观体验并对照落地 Ja 的生产级最佳实践。
 
 :::tip[仓库与在线源码]
 GitHub 仓库：[https://github.com/open-ja/ja-agent-demo](https://github.com/open-ja/ja-agent-demo)
@@ -54,7 +54,7 @@ flowchart TB
         RestSSE["/api/v1/* (POST /runs · GET /events · 审批 · 子任务 · 配置热切换)"]
         CompatAPI["/api/v1/compat/* (OpenAI · Anthropic · Gemini · AG-UI 1.0 · Vercel AI SDK v1)"]
         VoiceAPI["/api/v1/voice/* (令牌签发 · 房间网关 · JaVoiceLlmBridge · 朗读清洗)"]
-        Runtime["Ja 0.3.6 AgentRuntime (RunEngine · tool_search BM25 · 守卫 · 3 层压缩 · CostEstimator)"]
+        Runtime["Ja 0.3.7 AgentRuntime (RunEngine · tool_search BM25 · 守卫 · 3 层压缩 · CostEstimator)"]
         LKAgent["livekit-agents-java 0.1.3 (Silero VAD · Smart Turn v3 · RoomIO)"]
     end
 

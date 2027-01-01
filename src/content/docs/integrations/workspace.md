@@ -13,7 +13,7 @@ description: 纯 JDK 最小 3+1 Sandbox SPI、ManagedSandboxProvider 共享生�
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-sandbox-core</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 

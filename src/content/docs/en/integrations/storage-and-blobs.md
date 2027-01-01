@@ -5,7 +5,7 @@ description: LocalStorageBundle vs self-contained 5-table ACID WAL v2 JDBC compa
 
 <!-- @author kongweiguang -->
 
-Ja `0.3.6` keeps storage lean with two orthogonal modules under `storage/`: **`ja-store-local`** (single-node restart-durable bundle) and **`ja-store-jdbc`** (self-contained **5-table ACID WAL v2** schema). The `ja-blob-s3` module (along with `JaS3BlobAutoConfiguration`, `JaBlobProperties`, `JaS3BlobProperties`, `ja.agent.blob.s3.*`, and the AWS SDK v2 dependency) has been removed; hosts integrating OSS, MinIO, or S3 can supply a custom `AttachmentBlobStore` SPI bean directly.
+Ja `0.3.7` keeps storage lean with two orthogonal modules under `storage/`: **`ja-store-local`** (single-node restart-durable bundle) and **`ja-store-jdbc`** (self-contained **5-table ACID WAL v2** schema). The `ja-blob-s3` module (along with `JaS3BlobAutoConfiguration`, `JaBlobProperties`, `JaS3BlobProperties`, `ja.agent.blob.s3.*`, and the AWS SDK v2 dependency) has been removed; hosts integrating OSS, MinIO, or S3 can supply a custom `AttachmentBlobStore` SPI bean directly.
 
 ## 1. Local vs JDBC 5-Table ACID WAL v2
 
@@ -40,7 +40,7 @@ ja:
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-store-local</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 

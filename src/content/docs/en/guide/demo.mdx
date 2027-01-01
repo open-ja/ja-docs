@@ -1,13 +1,13 @@
 ---
 title: Reference App (ja-agent-demo)
-description: Full-stack reference application built with Ja 0.3.6, Spring Boot 3.5, React 19, and livekit-agents-java 0.1.3—demonstrating durable text agents, HITL approvals, multimodal runs, sub-runs, and an isolated LiveKit realtime voice mode.
+description: Full-stack reference application built with Ja 0.3.7, Spring Boot 3.5, React 19, and livekit-agents-java 0.1.3—demonstrating durable text agents, HITL approvals, multimodal runs, sub-runs, and an isolated LiveKit realtime voice mode.
 ---
 
 {/* @author kongweiguang */}
 
 import { Card, CardGrid, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
 
-**[ja-agent-demo](https://github.com/open-ja/ja-agent-demo)** is the official full-stack reference application under OpenJa (Apache-2.0). Built with **Java 21 + Spring Boot 3.5 + React 19 + Vite**, it integrates the real **Ja 0.3.6** runtime and **`livekit-agents-java 0.1.3`** so you can explore Ja's production patterns hands-on in minutes.
+**[ja-agent-demo](https://github.com/open-ja/ja-agent-demo)** is the official full-stack reference application under OpenJa (Apache-2.0). Built with **Java 21 + Spring Boot 3.5 + React 19 + Vite**, it integrates the real **Ja 0.3.7** runtime and **`livekit-agents-java 0.1.3`** so you can explore Ja's production patterns hands-on in minutes.
 
 :::tip[Repository & Zero-Credential Mode]
 GitHub repository: [https://github.com/open-ja/ja-agent-demo](https://github.com/open-ja/ja-agent-demo)
@@ -54,7 +54,7 @@ flowchart TB
         RestSSE["/api/v1/* (POST /runs · GET /events · HITL · Sub-runs · Hot Config Swap)"]
         CompatAPI["/api/v1/compat/* (OpenAI · Anthropic · Gemini · AG-UI 1.0 · Vercel AI SDK v1)"]
         VoiceAPI["/api/v1/voice/* (JWT Signer · Room Gateway · JaVoiceLlmBridge · Speech Sanitizer)"]
-        Runtime["Ja 0.3.6 AgentRuntime (RunEngine · tool_search BM25 · Guardrails · 3-Tier Compaction · CostEstimator)"]
+        Runtime["Ja 0.3.7 AgentRuntime (RunEngine · tool_search BM25 · Guardrails · 3-Tier Compaction · CostEstimator)"]
         LKAgent["livekit-agents-java 0.1.3 (Silero VAD · Smart Turn v3 · RoomIO)"]
     end
 

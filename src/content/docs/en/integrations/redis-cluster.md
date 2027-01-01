@@ -18,7 +18,7 @@ Durable run state, checkpoints, and run commands (including cancellation and pau
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-redis</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 

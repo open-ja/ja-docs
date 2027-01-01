@@ -13,7 +13,7 @@ Switch to **`JdbcAgentStore`** when your agent requires **multi-replica HA deplo
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-store-jdbc</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 

@@ -1,6 +1,6 @@
 ---
 title: Runtime, Dual Loop & Events
-description: Understand Ja 0.3.6's 6-phase RunEngine, dual-queue model, two-phase graceful drain(), CostPolicy, PendingQueuePolicy, all 31 event types, and WireEventTranslator.
+description: Understand Ja 0.3.7's 6-phase RunEngine, dual-queue model, two-phase graceful drain(), CostPolicy, PendingQueuePolicy, all 31 event types, and WireEventTranslator.
 ---
 
 <!-- @author kongweiguang -->
@@ -35,7 +35,7 @@ flowchart TB
 
 ### `RuntimeState` & Two-Phase Graceful `drain()`
 
-Ja 0.3.6 models the runtime lifecycle explicitly via **`RuntimeState`**: `RUNNING` → `DRAINING` → `CLOSING` → `CLOSED`. During Kubernetes rolling deploys, call `runtime.drain(Duration)` first to stop accepting new runs and wait for active segments to converge, then call `close()`:
+Ja 0.3.7 models the runtime lifecycle explicitly via **`RuntimeState`**: `RUNNING` → `DRAINING` → `CLOSING` → `CLOSED`. During Kubernetes rolling deploys, call `runtime.drain(Duration)` first to stop accepting new runs and wait for active segments to converge, then call `close()`:
 
 ```java
 import io.github.kongweiguang.ja.agent.run.DrainResult;
@@ -146,7 +146,7 @@ PendingQueuePolicy queuePolicy = PendingQueuePolicy.defaults(); // 64 items, 2 M
 
 ### Dynamic Versioned `RunProfile`, `AccessScope` & `ProfileCeiling`
 
-Ja 0.3.6 decouples shared application-level infrastructure (`AgentRuntime`) from dynamic, immutable agent definitions (`RunProfile`), including a pure-dynamic mode (supply `profileResolver(...)` without requiring a static default model or profile):
+Ja 0.3.7 decouples shared application-level infrastructure (`AgentRuntime`) from dynamic, immutable agent definitions (`RunProfile`), including a pure-dynamic mode (supply `profileResolver(...)` without requiring a static default model or profile):
 
 - **`RunProfileResolver` & `InMemoryRunProfileRegistry`**: resolves active definitions by `(SessionKey, profileId)` and pinned historical versions by `(version, expectedFingerprint)`. `InMemoryRunProfileRegistry` uses atomic immutable snapshots, enforces immutability per `(scope, profileId, version)`, and records tenant tombstones so revoked tenant profiles never fall back to global entries.
 - **Three-state fail-closed `AccessScope`**: distinguishes `ALL`, `NONE`, and `ONLY(ids)` (`only(Set.of())` normalizes to `NONE`; legacy `fromLegacyAllowlist` helper removed), eliminating empty-set allowlist privilege escalation.

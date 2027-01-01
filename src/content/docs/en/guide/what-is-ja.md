@@ -1,6 +1,6 @@
 ---
 title: Architecture & Philosophy
-description: Understand Ja 0.3.6's minimal microkernel philosophy, core object lifecycle, 18-project (17 child modules) layout across 4 orthogonal layers, and 8 runtime invariants.
+description: Understand Ja 0.3.7's minimal microkernel philosophy, core object lifecycle, 18-project (17 child modules) layout across 4 orthogonal layers, and 8 runtime invariants.
 ---
 
 <!-- @author kongweiguang -->
@@ -16,7 +16,7 @@ Unlike heavy all-in-one platforms, Ja follows **Pi's minimal runtime philosophy*
 | Calling vendor LLM SDKs directly | Fast to start, direct control | Lacks tree sessions, tool batching, approval suspend/resume, crash recovery, budget/loop guards, and unified streaming backpressure |
 | Python / Node Agent frameworks | Broad community examples | Requires running a separate service alongside Java backends with extra deployment, monitoring, and auth sync overhead |
 | Heavy all-in-one AI platforms | Bundled UI / gateway / vector DB | Tightly couples web frameworks, databases, and vendor SDKs—hard to embed in existing multi-tenant microservices |
-| **Ja 0.3.6** | **Pure Java 21 embedded runtime, zero vendor SDK lock-in, transactional persistence, unified HITL suspension, crash recovery, native multi-tenancy** | Focuses on the backend core runtime and standard extensions; no bundled chat UI or vendor ecosystem lock-in |
+| **Ja 0.3.7** | **Pure Java 21 embedded runtime, zero vendor SDK lock-in, transactional persistence, unified HITL suspension, crash recovery, native multi-tenancy** | Focuses on the backend core runtime and standard extensions; no bundled chat UI or vendor ecosystem lock-in |
 
 ## Ideal Use Cases
 
@@ -50,7 +50,7 @@ The root Maven Reactor contains **18 projects** (`ja-parent` + **17 child module
 
 ```mermaid
 flowchart TB
-    subgraph Reactor["Ja 0.3.6 Maven Reactor (18 projects / 17 child modules)"]
+    subgraph Reactor["Ja 0.3.7 Maven Reactor (18 projects / 17 child modules)"]
         direction TB
         Starters["starters/<br/>ja-starter-common · ja-spring-boot-starter · ja-solon-starter"]
         CoreMod["Core<br/>ja-core · ja-ai"]
@@ -68,7 +68,7 @@ flowchart TB
 
 ### Capability-First Packages (1:1 with ArtifactId)
 
-Ja `0.3.6` uses concise, orthogonal artifact names and matching root packages:
+Ja `0.3.7` uses concise, orthogonal artifact names and matching root packages:
 
 | Module | Root Package | Core Responsibility |
 | --- | --- | --- |

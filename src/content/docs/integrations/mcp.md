@@ -13,7 +13,7 @@ description: 使用 Streamable HTTP 与 stdio MCP 客户端接入外部工具，
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-mcp</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 

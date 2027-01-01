@@ -13,7 +13,7 @@ description: 使用 ScriptedModelScenario、RecordingTool、ApprovalScenario、M
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-testkit</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
   <scope>test</scope>
 </dependency>
 ```

@@ -13,7 +13,7 @@ description: Isolate agent workspace files and command execution inside hardened
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-sandbox-k8s</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 

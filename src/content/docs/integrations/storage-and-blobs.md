@@ -5,7 +5,7 @@ description: 单机重启耐久 LocalStorageBundle 与 JDBC 5 表 ACID WAL v2 �
 
 <!-- @author kongweiguang -->
 
-Ja 0.3.6 的官方存储模块精简为两个正交模块：**`ja-store-local`**（单机零数据库重启耐久包）与 **`ja-store-jdbc`**（数据库自包含 **5 表 ACID WAL v2** 存储）。`ja-blob-s3` 模块（及 AWS SDK v2 依赖、`ja.agent.blob.s3.*` 配置）已移除；如需对接 OSS / MinIO / S3 等外部对象存储，宿主只需实现 `ja-core` 的最小 `AttachmentBlobStore` SPI 并注册为 Bean 即可。
+Ja 0.3.7 的官方存储模块精简为两个正交模块：**`ja-store-local`**（单机零数据库重启耐久包）与 **`ja-store-jdbc`**（数据库自包含 **5 表 ACID WAL v2** 存储）。`ja-blob-s3` 模块（及 AWS SDK v2 依赖、`ja.agent.blob.s3.*` 配置）已移除；如需对接 OSS / MinIO / S3 等外部对象存储，宿主只需实现 `ja-core` 的最小 `AttachmentBlobStore` SPI 并注册为 Bean 即可。
 
 Starter 通过统一的 **`ja.storage.*`** 配置自动按 **`JDBC > LOCAL > EPHEMERAL`** 优先级解析。
 
@@ -25,7 +25,7 @@ Starter 通过统一的 **`ja.storage.*`** 配置自动按 **`JDBC > LOCAL > EPH
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-store-local</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 

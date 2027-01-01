@@ -5,7 +5,7 @@ description: 深入理解 AgentStore 五端口、9 种 RunCommit、ExecutionFenc
 
 <!-- @author kongweiguang -->
 
-Ja 0.3.6 通过 **统一 `AgentStore` 五端口**、**全工具批前置落盘（`PrepareToolBatch`）**、**租约围栏（`ExecutionFence`）**、**耐久取消（`CancelResult`）**、**自动崩溃恢复扫描（`RunRecoveryScanner`）** 以及 **`OUTCOME_UNKNOWN` 人工账本核对**，确保多节点重启或网络闪断时既不丢进度、也不重复执行副作用。
+Ja 0.3.7 通过 **统一 `AgentStore` 五端口**、**全工具批前置落盘（`PrepareToolBatch`）**、**租约围栏（`ExecutionFence`）**、**耐久取消（`CancelResult`）**、**自动崩溃恢复扫描（`RunRecoveryScanner`）** 以及 **`OUTCOME_UNKNOWN` 人工账本核对**，确保多节点重启或网络闪断时既不丢进度、也不重复执行副作用。
 
 ## 1. 统一 `AgentStore` 五大端口
 
@@ -33,7 +33,7 @@ Ja 0.3.6 通过 **统一 `AgentStore` 五端口**、**全工具批前置落盘�
 
 ## 3. 租约围栏（`ExecutionFence`）与耐久取消（`CancelResult`）
 
-在 Ja 0.3.6 中，租约续期与取消指令都是持久化状态：
+在 Ja 0.3.7 中，租约续期与取消指令都是持久化状态：
 
 - **`renew(...)` 返回 `RenewResult`**：包含 `LeaseStatus` 枚举 **`RENEWED` | `CANCEL_REQUESTED` | `FENCE_LOST`**。在 `CANCEL_REQUESTED` 期间，引擎仍会持续续期租约，允许已确认的非 `SAFE` 工具结果落盘并安全完成协议闭合。底层采用共享 `SegmentLease` 定时器将续期派发至虚拟线程，降低线程占用。
 - **统一耐久控制命令队列（5 表 ACID WAL v2：`ja_session_wal` / `ja_session_index`）**：`STEER`、`FOLLOW_UP`、`PAUSE`、`RESUME` 均持久化入队（`RunCommandKind`），支持运行前排空、事务化拒收以及在 `FinishRun` 提交时的原子未处理命令校验。

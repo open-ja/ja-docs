@@ -1,27 +1,42 @@
 ---
-title: 变更日志与 v0.3.6 升级指南
-description: Ja 0.3.6 变更日志（统一 ja_schema_meta、5 表 ACID WAL v2、23 个共享 Ja*Properties、延迟工具搜索、ja-protocol 5 套协议适配器、18 工程 / 17 子模块与 66 签名构件）及历史版本对照。
+title: 变更日志与 v0.3.7 升级指南
+description: Ja 0.3.7 变更日志（纯 JDK JSON、统一 ja_schema_meta、5 表 ACID WAL v2、23 个共享 Ja*Properties、ImageContent URL、Starter 元数据与优雅停机排空）及历史版本对照。
 ---
 
 <!-- @author kongweiguang -->
 
-## Unreleased（发版前深度验收与重构）
+## v0.3.7 (2027-01-01)
+
+全面收敛为纯 JDK JSON + **5 表 ACID WAL v2** 架构（**18 个 Maven Reactor 工程 / 17 个子模块，66 个签名构件 / 132 文件**）：统一 `ja_schema_meta` 元数据表、SQL 下推索引与物理 WAL 压缩、多模态 `ImageContent.url(...)`、**23 个共享 `Ja*Properties`**（`ja-starter-common`）、Spring 配置元数据与优雅停机排空，并完成安全/SSRF/虚拟线程去 Pin 化与真实 Magpie / PG16 / MySQL 8.4 / Redis 7 全链路验收。
 
 ### 新增
 - **统一元数据表与 WAL 物理压缩（`ja-core`、`ja-store-jdbc`、`ja-skills`）**：
   - 将各组件独立的版本表统一收敛为 `ja_schema_meta (component VARCHAR(64) PK, schema_version INT, updated_at BIGINT)`，由 `agent-store`（v2）与 `agent-skills` 共用。
   - `ja_session_index` 扩展 `version`、`tip_entry_id`、`active_run_id` 与 `metadata_json` 列及 5 个二级索引，支持 SQL 下推查询 `listSessionSnapshots`、`listPendingWorkSessionIndex`、`listOpenSuspensionSessionIndex`、`listArchivedSessionIndexBefore` 与 `listChildCandidateSessionIndex`。
-  - `StateMachineAgentStore` 新增自动物理 WAL 压缩（`state-checkpoint`），并通过 `tryWithSessionLock` 统一 `FOR UPDATE SKIP LOCKED` 抢占。
+  - `StateMachineAgentStore` 新增自动物理 WAL 压缩（`state-checkpoint`）、单遍 WAL 回放、PostgreSQL 事务级 `idle_in_transaction_session_timeout` 与数据库时钟对齐，并通过 `tryWithSessionLock` 统一 `FOR UPDATE SKIP LOCKED` 抢占。
+- **自包含 5 表 ACID WAL v2 JDBC 存储（`ja-store-jdbc`）**：统一为 `ja_schema_meta`、`ja_session_index`、`ja_session_wal`、内联 `payload_bytes` 的 `ja_session_attachment` 与 `ja_tool_output`（`JdbcToolOutputStore`），同时保留自定义 `AttachmentBlobStore` Bean 扩展能力。
+- **多模态 `ImageContent.url(...)`（`ja-ai`、`ja-protocol`）**：OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 与 `ja-protocol` 原生支持外部 HTTP(S) 图片 URL，并经无 DNS 阻塞 `ImageUrlValidator` / `ProtocolMediaGuard` 校验与查询串脱敏。
 - **Starter 元数据与运维生命周期（`ja-starter-common`、`ja-spring-boot-starter`、`ja-solon-starter`）**：
-  - 新增 `META-INF/additional-spring-configuration-metadata.json`（覆盖全部 **23** 个 `Ja*Properties`，28 个配置组、152 项属性）与 `SpringConfigurationMetadataContractTest`。
+  - 抽取 `ja-starter-common` 统一复用全部 **23** 个 `Ja*Properties`。
+  - 新增 `META-INF/additional-spring-configuration-metadata.json`（28 个配置组、152 项属性）与 `SpringConfigurationMetadataContractTest`。
   - 抽取脱敏探针 `JaHealthProbe`（查询 `ja_schema_meta WHERE component = 'agent-store'`，异常仅输出 ANSI `sqlState` 与 `errorCode`）。
   - 新增优雅停机排空 `JaRuntimeDrainLifecycle`（Spring Boot `SmartLifecycle`）与 `preStop()`（Solon）；暴露 `AgentSseBridge.activeConnectionCount()` 并自动绑定 SSE / 沙箱活跃指标。
   - 新增 `ja.agent.redis.permit-renew-interval`（`JaRedisProperties`、`JaRedisSupport` 与 Solon `JaPropertiesBinder`）。
 
 ### 变更与修复
-- **精简架构**：移除冗余 `ServiceLoader` SPI（`ProviderRegistryFactory` / `DefaultProviderRegistryFactory` 与 `ToolObjectScanner`）；`ja-store-jdbc` InnoDB 写事务降至 `READ COMMITTED`。
+- **纯 JDK JSON 与精简架构**：移除自研 `JsonValue` AST（全面切换为 Jackson Databind 驱动的 `Map<String, Object>` / `List<Object>` / `JsonMaps`）；移除独立模块 `ja-blob-s3` 与 `ja-skills-jdbc`（JDBC 技能源并入 `ja-skills`）；移除冗余 `ServiceLoader` SPI（`ProviderRegistryFactory` / `DefaultProviderRegistryFactory` 与 `ToolObjectScanner`）；`ja-store-jdbc` InnoDB 写事务降至 `READ COMMITTED`；拆分 `ExternalPostgresDatabaseIT` 实现 PG16 / MySQL 8.4 CI 零跳过。
 - **安全与虚拟线程去 Pin 化**：清空 NetworkNT 默认 `SchemaLoaders` 并启用 256 条 LRU 缓存；`AskUserTool` 递归禁用 `$ref`/`$dynamicRef`/`$recursiveRef`/`$id`/`$schema`；统一 `ImageUrlValidator` 与 `ProtocolMediaGuard` 阻止 `.local`/`.internal`/无点主机名；`OkHttpTransport` 跨源重定向自动剥离敏感请求头；`OkHttpStreamableTransport` 增加 DNS 层 SSRF 校验；核心、Redis、Skills、MCP 与沙箱全面以 `ReentrantLock`/`Condition` 替代 `synchronized`。
 - **本地存储、核心与协议硬化**：`LocalStorageBundle` 级联删除 Blob 与工具输出、对称 50 MiB 上限与 SHA-256 校验；修复 `PrepareToolsPhase` 非 `ask_user` `InputSubmission` 参数叠加与校验、`RunTransitionRules.evaluateRenew` 单调租约、`ReadToolOutputTool` 64 KiB UTF-8 截断、`GoogleGeminiProvider.sanitizeSchema` 上下文感知与 nullable 转换、`ja-protocol` 流式会话 `turn.started`/`turn.end` 与重放收口、`DockerSandboxFiles` `onTaint` 接线与沙箱工具异步卸载至虚拟线程。
+
+### 从 `0.3.6` 升级至 `0.3.7` 迁移要点
+
+| 变更维度 | `0.3.6` 写法 / 行为 | `0.3.7` 新写法 / 行为 |
+| --- | --- | --- |
+| Maven 版本坐标 | `0.3.6`（19 工程 / 18 子模块） | **`0.3.7`**（18 工程 / 17 子模块，66 签名构件） |
+| JSON 表达 | `JsonValue` / `JsonObject` AST | 纯 JDK `Map<String, Object>` / `List<Object>` / `JsonMaps` |
+| JDBC Schema | 12 表 / `ja_schema_version` | **5 表 ACID WAL v2** / 统一 `ja_schema_meta`（内联附件 BLOB + `ja_tool_output`） |
+| 外部 Blob / Skills JDBC | `ja-blob-s3` / `ja-skills-jdbc` 独立模块 | 已移除；JDBC 模式自带内联附件与 `JdbcToolOutputStore`，Skills JDBC 位于 `ja-skills` |
+| Starter 属性类 | 双框架各自维护 25 个 `Ja*Properties` | 由 **`ja-starter-common`** 共享 **23** 个 `Ja*Properties`（附完整 Spring 元数据） |
 
 ## v0.3.6 (2026-12-30)
 

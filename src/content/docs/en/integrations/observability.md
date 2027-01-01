@@ -13,7 +13,7 @@ description: 37 low-cardinality Micrometer metrics (including 7 live operational
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-observability</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 

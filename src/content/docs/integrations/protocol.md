@@ -15,7 +15,7 @@ description: 使用零 Web 框架依赖的 io.github.kongweiguang:ja-protocol �
 <dependency>
   <groupId>io.github.kongweiguang</groupId>
   <artifactId>ja-protocol</artifactId>
-  <version>0.3.6</version>
+  <version>0.3.7</version>
 </dependency>
 ```
 
