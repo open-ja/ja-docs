@@ -85,8 +85,8 @@ Ja 0.3.6 保留了 DDD 的依赖倒置、聚合约束和端口隔离，同时去
 | `ja-observability` | `io.github.kongweiguang.ja.observability` | `JaObservability`、`ObservabilityMiddleware`（37 项指标 + 7 项 Observation）、`OtelExecutionTraceBridge` |
 | `ja-redis` | `io.github.kongweiguang.ja.redis` | `RedisOptions`、`RedisLiveEventChannel`、`RedisExecutionAdmission`（Redis `TIME` Lua + `EVALSHA`） |
 | `ja-starter-common` | `io.github.kongweiguang.ja.starter.common` | 双框架 Starter 共享属性绑定、自动装配辅助与 SSE 桥接核心 |
-| `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | `autoconfigure/*`（统一 `ja.storage.*`、`ModelRouteResolver`、25 个 `Ja*Properties`）、`actuator/JaHealthIndicator`、`web/AgentSseBridge`、`web/ProtocolSseBridge` |
-| `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | `JaSolonPlugin`、`autoconfigure/*`（统一 `ja.storage.*`、`ModelRouteResolver`、25 个 `Ja*Properties`）、`web/AgentSseBridge`、`web/ProtocolSseBridge` |
+| `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | `autoconfigure/*`（统一 `ja.storage.*`、`ModelRouteResolver`、`JaRuntimeDrainLifecycle`、23 个 `Ja*Properties`）、`actuator/JaHealthIndicator`、`META-INF/additional-spring-configuration-metadata.json`、`web/AgentSseBridge`、`web/ProtocolSseBridge` |
+| `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | `JaSolonPlugin`（含 `preStop()` 优雅排空）、`autoconfigure/*`（统一 `ja.storage.*`、`ModelRouteResolver`、23 个 `Ja*Properties`）、`web/AgentSseBridge`、`web/ProtocolSseBridge` |
 | `ja-testkit` | `io.github.kongweiguang.ja.testkit` | `ScriptedModelScenario`、`RecordingTool`、`ApprovalScenario`、`ManualClock`、`FaultInjectingStore`、`StoreContract` |
 
 ## 8 条不可破坏的运行时不变量

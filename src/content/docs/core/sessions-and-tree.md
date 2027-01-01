@@ -73,6 +73,7 @@ import io.github.kongweiguang.ja.agent.context.CompactionRequest;
 import io.github.kongweiguang.ja.agent.context.ContextBudget;
 import io.github.kongweiguang.ja.agent.context.ContextPolicy;
 import io.github.kongweiguang.ja.agent.context.DefaultCompactionStrategy;
+import io.github.kongweiguang.ja.agent.context.DefaultTokenEstimator;
 import io.github.kongweiguang.ja.agent.context.SummaryGenerator;
 
 ContextBudget budget = new ContextBudget(128_000, 8_192, 0.80, 4);
@@ -80,7 +81,8 @@ ContextPolicy policy = ContextPolicy.fromBudget(budget);
 
 AgentRuntime runtime = Ja.agent()
         .model(model)
-        .compaction(policy, new DefaultCompactionStrategy(SummaryGenerator.deterministic()))
+        .compaction(policy, new DefaultCompactionStrategy(
+                new DefaultTokenEstimator(), SummaryGenerator.deterministic()))
         .build();
 
 CompactionOutcome outcome = session.compact(CompactionRequest.manual("重点保留已确认的订单号与退款规则"));

@@ -182,8 +182,8 @@ export default defineConfig({
 					translations: { en: 'Extensions' },
 					items: [
 						{ slug: 'integrations/overview', label: '扩展体系与自定义扩展', translations: { en: 'Extensions Overview & SPI' } },
-						{ slug: 'integrations/storage-and-blobs', label: '本地与对象存储', translations: { en: 'Local & S3 Storage' } },
-						{ slug: 'integrations/jdbc-store', label: 'JDBC 持久化（12 表）', translations: { en: 'JDBC Store (12 Tables)' } },
+						{ slug: 'integrations/storage-and-blobs', label: '本地存储（Local Storage）', translations: { en: 'Local Storage' } },
+						{ slug: 'integrations/jdbc-store', label: 'JDBC 持久化（5 表 WAL v2）', translations: { en: 'JDBC Store (5-Table WAL v2)' } },
 						{ slug: 'integrations/mcp', label: 'MCP 扩展', translations: { en: 'MCP Extension' } },
 						{
 							slug: 'integrations/protocol',

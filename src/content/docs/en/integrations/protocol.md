@@ -255,7 +255,7 @@ import io.github.kongweiguang.ja.agent.event.AgentEvent;
 import io.github.kongweiguang.ja.agent.run.AgentResult;
 import io.github.kongweiguang.ja.agent.run.RunKey;
 import io.github.kongweiguang.ja.agent.store.JournalEvent;
-import io.github.kongweiguang.ja.ai.model.AssistantMessageEvent;
+import io.github.kongweiguang.ja.ai.stream.AssistantMessageEvent;
 import io.github.kongweiguang.ja.protocol.ProtocolAdapter;
 import io.github.kongweiguang.ja.protocol.ProtocolAdapterRegistry;
 import io.github.kongweiguang.ja.protocol.ProtocolAdapters;

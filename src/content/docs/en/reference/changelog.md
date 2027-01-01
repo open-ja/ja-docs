@@ -1,13 +1,31 @@
 ---
 title: Changelog & v0.3.6 Migration
-description: Ja 0.3.6 changelog (Phase 13 Deferred Tool Search, ja-protocol 5 wire adapters, WireEventTranslator, 25 dual-starter Ja*Properties, MySQL 8+ / JSONL hardening, 19 projects / 18 child modules) and prior release notes.
+description: Ja 0.3.6 changelog (unified ja_schema_meta, 5-table ACID WAL v2, 23 shared Ja*Properties, Deferred Tool Search, ja-protocol 5 wire adapters, 18 projects / 17 child modules, 66 signed artifacts) and prior release notes.
 ---
 
 {/* @author kongweiguang */}
 
+## Unreleased (Pre-Release Deep Acceptance & Refactoring)
+
+### Added
+- **Unified schema metadata & physical WAL compaction (`ja-core`, `ja-store-jdbc`, `ja-skills`)**:
+  - Replaced per-component version tables with unified `ja_schema_meta (component VARCHAR(64) PK, schema_version INT, updated_at BIGINT)` shared by `agent-store` (v2) and `agent-skills`.
+  - Expanded `ja_session_index` with `version`, `tip_entry_id`, `active_run_id`, and `metadata_json` plus five secondary indexes enabling SQL-pushed-down `listSessionSnapshots`, `listPendingWorkSessionIndex`, `listOpenSuspensionSessionIndex`, `listArchivedSessionIndexBefore`, and `listChildCandidateSessionIndex`.
+  - Added automatic physical WAL compaction (`state-checkpoint`) in `StateMachineAgentStore` and unified `FOR UPDATE SKIP LOCKED` claim handling via `tryWithSessionLock`.
+- **Starter metadata & operational lifecycle (`ja-starter-common`, `ja-spring-boot-starter`, `ja-solon-starter`)**:
+  - Added `META-INF/additional-spring-configuration-metadata.json` covering all **23** `Ja*Properties` classes (28 groups, 152 properties) with `SpringConfigurationMetadataContractTest`.
+  - Extracted sanitized `JaHealthProbe` filtering `ja_schema_meta WHERE component = 'agent-store'` and emitting only ANSI `sqlState`/`errorCode`.
+  - Added graceful drain lifecycle hooks (`JaRuntimeDrainLifecycle` in Spring Boot, `preStop()` in Solon); exposed `AgentSseBridge.activeConnectionCount()` and auto-bound SSE/sandbox gauges.
+  - Added `ja.agent.redis.permit-renew-interval` across `JaRedisProperties`, `JaRedisSupport`, and Solon `JaPropertiesBinder`.
+
+### Changed & Fixed
+- **Architectural restraint**: Removed redundant `ServiceLoader` SPIs (`ProviderRegistryFactory` / `DefaultProviderRegistryFactory` and `ToolObjectScanner`); lowered InnoDB writable transactions to `READ COMMITTED` in `ja-store-jdbc`.
+- **Security & virtual-thread unpinning**: Cleared default NetworkNT `SchemaLoaders` with a 256-entry LRU cache; recursively rejected `$ref`/`$dynamicRef`/`$recursiveRef`/`$id`/`$schema` in `AskUserTool`; unified `ImageUrlValidator` and `ProtocolMediaGuard` to block `.local`/`.internal`/dotless hosts; stripped sensitive headers on cross-origin redirects in `OkHttpTransport`; added DNS-time SSRF validation to `OkHttpStreamableTransport`; replaced `synchronized` monitors with `ReentrantLock`/`Condition` across core, Redis, Skills, MCP, and Sandbox.
+- **Storage, core & protocol hardening**: Cascaded blob/tool-output deletes, symmetric 50 MiB limit, and SHA-256 read verification in `LocalStorageBundle`; fixed `PrepareToolsPhase` non-`ask_user` `InputSubmission` overlay + schema validation, monotonic `leaseUntil`, 64 KiB UTF-8 `ReadToolOutputTool` cap, context-aware `GoogleGeminiProvider.sanitizeSchema`, `ja-protocol` `turn.started`/`turn.end` and replay dispatch, `DockerSandboxFiles` `onTaint`, and virtual-thread offloading for blocking sandbox tools.
+
 ## v0.3.6 (2026-12-30)
 
-Phase 13 release introducing the zero-framework `ja-protocol` multi-protocol adapter module (**19 Maven reactor projects / 18 child modules, 70 signed artifacts / 140 files**), Deferred Tool Search with BM25 and Prompt Cache prefix anchoring, the pluggable `WireEventTranslator` wire-delivery layer, 25 mirrored `Ja*Properties` across Spring Boot and Solon, and deep core/storage hardening.
+Phase 13 release introducing the zero-framework `ja-protocol` multi-protocol adapter module (**18 Maven reactor projects / 17 child modules, 66 signed artifacts / 132 files** after clean-slate consolidation), Deferred Tool Search with BM25 and Prompt Cache prefix anchoring, the pluggable `WireEventTranslator` wire-delivery layer, **23 shared `Ja*Properties`** via `ja-starter-common` mirrored 1:1 across Spring Boot and Solon, and the **5-table ACID WAL v2** storage layout.
 
 ### Added (Phase 13)
 - **New `ja-protocol` multi-protocol adapter module**: Zero web-framework dependencies; provides `ProtocolAdapter`, `ProtocolAdapterRegistry`, `ProtocolAdapters`, `ProtocolMediaPolicy`, `ProtocolMediaGuard`, and `ProtocolErrorPayload` covering **5 wire protocol adapters**—OpenAI Chat Completions (`openai-chat`), Anthropic Messages (`anthropic-messages`), Google Gemini (`google-gemini`), AG-UI 1.0 (`ag-ui`), and Vercel AI SDK UI Message Stream v1 (`vercel-ai-sdk`)—with unified `requestConverter()` (`parse(String)` / `toRunRequest(...)`) across all 5 adapters.

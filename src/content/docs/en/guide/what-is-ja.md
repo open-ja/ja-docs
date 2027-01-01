@@ -85,8 +85,8 @@ Ja `0.3.6` uses concise, orthogonal artifact names and matching root packages:
 | `ja-observability` | `io.github.kongweiguang.ja.observability` | `JaObservability`, `ObservabilityMiddleware` (37 metrics + 7 Observations), `OtelExecutionTraceBridge` |
 | `ja-redis` | `io.github.kongweiguang.ja.redis` | `RedisOptions`, `RedisLiveEventChannel`, `RedisExecutionAdmission` (Lua `TIME` + `EVALSHA`) |
 | `ja-starter-common` | `io.github.kongweiguang.ja.starter.common` | Shared properties, auto-config helpers, and SSE bridge support for Spring Boot & Solon starters |
-| `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | `autoconfigure/*` (`ModelRouteResolver`, `JaHealthIndicator`, 25 `Ja*Properties`), `properties/*` (`ja.storage.*`), `web/AgentSseBridge`, `web/ProtocolSseBridge` |
-| `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | `JaSolonPlugin`, `autoconfigure/*` (25 `Ja*Properties`), `properties/*` (`ja.storage.*`), `web/AgentSseBridge`, `web/ProtocolSseBridge` |
+| `ja-spring-boot-starter` | `io.github.kongweiguang.ja.spring` | `autoconfigure/*` (`ModelRouteResolver`, `JaHealthIndicator`, `JaRuntimeDrainLifecycle`, 23 `Ja*Properties`), `META-INF/additional-spring-configuration-metadata.json`, `web/AgentSseBridge`, `web/ProtocolSseBridge` |
+| `ja-solon-starter` | `io.github.kongweiguang.ja.solon` | `JaSolonPlugin` (with `preStop()` graceful drain), `autoconfigure/*` (23 `Ja*Properties`), `properties/*` (`ja.storage.*`), `web/AgentSseBridge`, `web/ProtocolSseBridge` |
 | `ja-testkit` | `io.github.kongweiguang.ja.testkit` | `ScriptedModelScenario`, `RecordingTool`, `ApprovalScenario`, `ManualClock`, `FaultInjectingStore`, `StoreContract` |
 
 ## 8 Unbreakable Runtime Invariants

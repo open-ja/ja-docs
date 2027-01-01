@@ -52,12 +52,19 @@ ChildRunHandle<SecurityAudit> auditChild = session.spawnChild(
 
 ```java
 import io.github.kongweiguang.ja.agent.subrun.AgentAsTool;
+import io.github.kongweiguang.ja.agent.subrun.SubRunParentScope;
 import java.time.Duration;
+import java.util.Optional;
 
-AgentTool sqlExpert = AgentAsTool.builder("sql-expert")
-        .description("将复杂的数据库慢查询分析委派给 SQL 专家子 Agent")
-        .timeout(Duration.ofSeconds(90))
-        .build();
+AgentTool sqlExpert = new AgentAsTool(
+        sqlExpertProfile,
+        "sql_expert",
+        "将复杂的数据库慢查询分析委派给 SQL 专家子 Agent",
+        false,
+        Duration.ofSeconds(90),
+        runtime.subRunExecutor(),
+        runKey -> runtime.store().findRun(runKey)
+                .map(stored -> new SubRunParentScope(stored.profile(), 0)));
 ```
 
 ## 3. `SubRunPolicy` 默认准入控制

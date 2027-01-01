@@ -1,13 +1,31 @@
 ---
 title: 变更日志与 v0.3.6 升级指南
-description: Ja 0.3.6 变更日志（Phase 13 延迟工具搜索、ja-protocol 5 套多协议转接器、WireEventTranslator 可插拔协议流底座、25 个双框架配置属性、MySQL 8+ / JSONL 持久化硬化与 19 工程 / 18 子模块）及历史版本对照。
+description: Ja 0.3.6 变更日志（统一 ja_schema_meta、5 表 ACID WAL v2、23 个共享 Ja*Properties、延迟工具搜索、ja-protocol 5 套协议适配器、18 工程 / 17 子模块与 66 签名构件）及历史版本对照。
 ---
 
 <!-- @author kongweiguang -->
 
+## Unreleased（发版前深度验收与重构）
+
+### 新增
+- **统一元数据表与 WAL 物理压缩（`ja-core`、`ja-store-jdbc`、`ja-skills`）**：
+  - 将各组件独立的版本表统一收敛为 `ja_schema_meta (component VARCHAR(64) PK, schema_version INT, updated_at BIGINT)`，由 `agent-store`（v2）与 `agent-skills` 共用。
+  - `ja_session_index` 扩展 `version`、`tip_entry_id`、`active_run_id` 与 `metadata_json` 列及 5 个二级索引，支持 SQL 下推查询 `listSessionSnapshots`、`listPendingWorkSessionIndex`、`listOpenSuspensionSessionIndex`、`listArchivedSessionIndexBefore` 与 `listChildCandidateSessionIndex`。
+  - `StateMachineAgentStore` 新增自动物理 WAL 压缩（`state-checkpoint`），并通过 `tryWithSessionLock` 统一 `FOR UPDATE SKIP LOCKED` 抢占。
+- **Starter 元数据与运维生命周期（`ja-starter-common`、`ja-spring-boot-starter`、`ja-solon-starter`）**：
+  - 新增 `META-INF/additional-spring-configuration-metadata.json`（覆盖全部 **23** 个 `Ja*Properties`，28 个配置组、152 项属性）与 `SpringConfigurationMetadataContractTest`。
+  - 抽取脱敏探针 `JaHealthProbe`（查询 `ja_schema_meta WHERE component = 'agent-store'`，异常仅输出 ANSI `sqlState` 与 `errorCode`）。
+  - 新增优雅停机排空 `JaRuntimeDrainLifecycle`（Spring Boot `SmartLifecycle`）与 `preStop()`（Solon）；暴露 `AgentSseBridge.activeConnectionCount()` 并自动绑定 SSE / 沙箱活跃指标。
+  - 新增 `ja.agent.redis.permit-renew-interval`（`JaRedisProperties`、`JaRedisSupport` 与 Solon `JaPropertiesBinder`）。
+
+### 变更与修复
+- **精简架构**：移除冗余 `ServiceLoader` SPI（`ProviderRegistryFactory` / `DefaultProviderRegistryFactory` 与 `ToolObjectScanner`）；`ja-store-jdbc` InnoDB 写事务降至 `READ COMMITTED`。
+- **安全与虚拟线程去 Pin 化**：清空 NetworkNT 默认 `SchemaLoaders` 并启用 256 条 LRU 缓存；`AskUserTool` 递归禁用 `$ref`/`$dynamicRef`/`$recursiveRef`/`$id`/`$schema`；统一 `ImageUrlValidator` 与 `ProtocolMediaGuard` 阻止 `.local`/`.internal`/无点主机名；`OkHttpTransport` 跨源重定向自动剥离敏感请求头；`OkHttpStreamableTransport` 增加 DNS 层 SSRF 校验；核心、Redis、Skills、MCP 与沙箱全面以 `ReentrantLock`/`Condition` 替代 `synchronized`。
+- **本地存储、核心与协议硬化**：`LocalStorageBundle` 级联删除 Blob 与工具输出、对称 50 MiB 上限与 SHA-256 校验；修复 `PrepareToolsPhase` 非 `ask_user` `InputSubmission` 参数叠加与校验、`RunTransitionRules.evaluateRenew` 单调租约、`ReadToolOutputTool` 64 KiB UTF-8 截断、`GoogleGeminiProvider.sanitizeSchema` 上下文感知与 nullable 转换、`ja-protocol` 流式会话 `turn.started`/`turn.end` 与重放收口、`DockerSandboxFiles` `onTaint` 接线与沙箱工具异步卸载至虚拟线程。
+
 ## v0.3.6 (2026-12-30)
 
-Phase 13 正式发布：新增 `ja-protocol` 多协议转接器模块（总计 **19 个 Maven Reactor 工程 / 18 个子模块，70 个签名构件 / 140 文件**）、延迟工具搜索（BM25 + Prompt Cache 前缀锚定）、可插拔协议流底座 `WireEventTranslator`、双框架 25 个 `Ja*Properties` 1:1 镜像与核心/持久化深度硬化。
+Phase 13 正式发布：新增 `ja-protocol` 多协议转接器模块（当前精简后为 **18 个 Maven Reactor 工程 / 17 个子模块，66 个签名构件 / 132 文件**）、延迟工具搜索（BM25 + Prompt Cache 前缀锚定）、可插拔协议流底座 `WireEventTranslator`、**23 个共享 `Ja*Properties`**（经 `ja-starter-common` 由 Spring Boot 与 Solon 1:1 复用）以及 **5 表 ACID WAL v2** 存储架构。
 
 ### 新增与核心能力（Phase 13）
 - **新增 `ja-protocol` 多协议转接器模块**：零 Web 框架依赖，提供 `ProtocolAdapter`、`ProtocolAdapterRegistry`、`ProtocolAdapters`、`ProtocolMediaPolicy`、`ProtocolMediaGuard` 与 `ProtocolErrorPayload`，内置 **5 套协议适配器**——OpenAI Chat Completions（`openai-chat`）、Anthropic Messages（`anthropic-messages`）、Google Gemini（`google-gemini`）、AG-UI 1.0（`ag-ui`）与 Vercel AI SDK UI Message Stream v1（`vercel-ai-sdk`），5 套适配器统一暴露 `requestConverter()`（`parse(String)` / `toRunRequest(...)`）。

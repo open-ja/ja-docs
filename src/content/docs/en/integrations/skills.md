@@ -120,7 +120,7 @@ Optional JDBC skill persistence (`io.github.kongweiguang.ja.skills.jdbc.*`) is b
 
 ### Schema Version Table & Single Table `ja_skill`
 
-Ja `0.3.6` defines `ja_schema_version` (`component = 'agent-skills'`, `schema_version = 1`) and single table `ja_skill` (with `updated_at_ms BIGINT NOT NULL`) partitioned by composite `PRIMARY KEY (tenant_id, namespace, name)` (MySQL 8.4 enforces `utf8mb4_0900_bin`). Note that **`SkillScope` rejects leading/trailing whitespace and NUL characters**.
+Ja `0.3.6` registers `agent-skills` (`schema_version = 1`) in the unified `ja_schema_meta` table (shared with `agent-store`) and creates the single table `ja_skill` (with `updated_at_ms BIGINT NOT NULL`) partitioned by composite `PRIMARY KEY (tenant_id, namespace, name)` (MySQL 8.4 enforces `utf8mb4_0900_bin`). Note that **`SkillScope` rejects leading/trailing whitespace and NUL characters**.
 
 ### Complete Read/Write Separation Example (Admin Writer + Multi-Tenant Runtime Reader)
 

@@ -52,12 +52,19 @@ Automatically registers 4 built-in tools: `delegate_subtask` (`NEVER`), `get_sub
 
 ```java
 import io.github.kongweiguang.ja.agent.subrun.AgentAsTool;
+import io.github.kongweiguang.ja.agent.subrun.SubRunParentScope;
 import java.time.Duration;
+import java.util.Optional;
 
-AgentTool sqlExpert = AgentAsTool.builder("sql-expert")
-        .description("Delegate complex slow-query analysis to the SQL specialist sub-agent")
-        .timeout(Duration.ofSeconds(90))
-        .build();
+AgentTool sqlExpert = new AgentAsTool(
+        sqlExpertProfile,
+        "sql_expert",
+        "Delegate complex slow-query analysis to the SQL specialist sub-agent",
+        false,
+        Duration.ofSeconds(90),
+        runtime.subRunExecutor(),
+        runKey -> runtime.store().findRun(runKey)
+                .map(stored -> new SubRunParentScope(stored.profile(), 0)));
 ```
 
 ## 3. Default `SubRunPolicy` Admission Limits
